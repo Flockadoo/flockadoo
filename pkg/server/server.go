@@ -456,12 +456,15 @@ func (s *Server) redrawConsole() {
 	var buf bytes.Buffer
 	buf.WriteString("\033[H\033[2J")
 	buf.WriteString("\033[1;36m╔════════════════════════════════════════════════════════════════╗\n")
-	buf.WriteString("║                     FLOCKADOO PROVIDER CLIENT                    ║\n")
+	buf.WriteString("║                    FLOCKADOO PROVIDER CLIENT                   ║\n")
 	buf.WriteString("╚════════════════════════════════════════════════════════════════╝\033[0m\n")
 
 	fmt.Fprintf(&buf, "\033[1;35mLast Health Update            \033[0m%s\n", snap.LastHealthUpdate)
 	statusColor := "\033[1;32m"
-	if snap.SessionStatus == "benchmarking" {
+	switch snap.SessionStatus {
+	case "engine down":
+		statusColor = "\033[1;31m"
+	case "benchmarking":
 		statusColor = "\033[1;33m"
 	}
 	fmt.Fprintf(&buf, "\033[1;35mSession Status                \033[0m%s%s\033[0m\n", statusColor, snap.SessionStatus)
@@ -504,7 +507,7 @@ func (s *Server) redrawConsole() {
 		gpuInfo = &gpu.GPUInfo{ProductName: "Unknown", DriverVersion: "Unknown", CUDAVersion: "Unknown"}
 	}
 	buf.WriteString("\033[1;36m╔════════════════════════════════════════════════════════════════╗\n")
-	buf.WriteString("║                          GPU INFORMATION                         ║\n")
+	buf.WriteString("║                         GPU INFORMATION                        ║\n")
 	buf.WriteString("╚════════════════════════════════════════════════════════════════╝\033[0m\n")
 	fmt.Fprintf(&buf, "\033[1;35mGPU                          \033[0m%s\n", gpuInfo.ProductName)
 	fmt.Fprintf(&buf, "\033[1;35mDriver Version               \033[0m%s\n", gpuInfo.DriverVersion)
@@ -574,7 +577,7 @@ func flockLabel(role string) string {
 
 func (s *Server) writeFlockStatus(ctx context.Context, buf *bytes.Buffer, snap StatusSnapshot) {
 	buf.WriteString("\033[1;36m╔════════════════════════════════════════════════════════════════╗\n")
-	buf.WriteString("║                           FLOCK STATUS                           ║\n")
+	buf.WriteString("║                          FLOCK STATUS                          ║\n")
 	buf.WriteString("╚════════════════════════════════════════════════════════════════╝\033[0m\n")
 
 	fmt.Fprintf(buf, "\033[1;35m%-30s\033[0m%s\n", "Flock", flockLabel(snap.Flock))
