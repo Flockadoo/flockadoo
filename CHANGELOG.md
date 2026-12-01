@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.49.3] - 2026-12-01
+
+- When the engine is down, the Session Status row now shows "engine down" in red, on the console and on the local dashboard. It was green.
+- The console's banners line up: the title line of each one was two characters wider than its borders.
+
 ## [0.49.2] - 2026-11-26
 
 - The local dashboard (the page the Windows tray opens) no longer shows the Memory share row, as the console no longer does since 0.49.1. The share is still in `/api/status` as `memory_share` and in the log.
