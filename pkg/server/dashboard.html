@@ -72,6 +72,11 @@ function cls(label) {
   if (label === "failed verification") return "bad";
   return "warn";
 }
+function sessionCls(status) {
+  if (status === "engine down") return "bad";
+  if (status === "benchmarking") return "warn";
+  return "ok";
+}
 function statusCls(code) {
   if (code >= 200 && code < 300) return "ok";
   if (code === 401) return "warn";
@@ -116,7 +121,7 @@ function render(s) {
   // The rows follow the terminal console's order.
   document.getElementById("app").innerHTML = `
     ${row("Last Health Update", esc(s.last_health_update))}
-    ${row("Session Status", esc(s.session_status || "online"), s.session_status === "benchmarking" ? "warn" : "ok")}
+    ${row("Session Status", esc(s.session_status || "online"), sessionCls(s.session_status))}
     ${s.not_serving ? row("Not serving", esc(s.not_serving), "bad") : ""}
     ${s.engine_not_ready ? row("Engine not ready", esc(s.engine_not_ready), "bad") : ""}
     ${s.engine_note ? row("Benchmark", esc(s.engine_note)) : ""}
