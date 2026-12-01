@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -83,6 +84,71 @@ func TestSessionStatusWhileBenchmarking(t *testing.T) {
 	s.SetBenchmarking(false)
 	if s.snapshot(context.Background()).SessionStatus != "online" {
 		t.Fatal("session should return to online")
+	}
+}
+
+// The console drew every session status but "benchmarking" in green, so an
+// engine that was down looked healthy. It is red; the other colours stay.
+func TestTheConsoleDrawsTheSessionStatusInItsColour(t *testing.T) {
+	const red, green, yellow = "\033[1;31m", "\033[1;32m", "\033[1;33m"
+	cases := []struct {
+		name  string
+		setUp func(s *Server)
+		want  string
+	}{
+		{"engine down", func(s *Server) { s.setEngineDown(true) }, red + "engine down"},
+		{"engine down during a benchmark", func(s *Server) { s.SetBenchmarking(true); s.setEngineDown(true) }, red + "engine down"},
+		{"online", func(*Server) {}, green + "online"},
+		{"the engine is back", func(s *Server) { s.setEngineDown(true); s.setEngineDown(false) }, green + "online"},
+		{"benchmarking", func(s *Server) { s.SetBenchmarking(true) }, yellow + "benchmarking"},
+		{"draining", func(s *Server) { s.setClosed(func() { s.draining = true }) }, green + "draining"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTestServer("http://unused", &fakeLLM{})
+			tc.setUp(s)
+			want := "Session Status                \033[0m" + tc.want + "\033[0m\n"
+			if console := consoleOutput(t, s); !strings.Contains(console, want) {
+				t.Errorf("the console has no %q:\n%q", want, console)
+			}
+		})
+	}
+}
+
+// The dashboard draws the session status in the console's colours.
+func TestTheDashboardDrawsTheSessionStatusInItsColour(t *testing.T) {
+	page := dashboardPage(t)
+	for _, want := range []string{
+		`row("Session Status", esc(s.session_status || "online"), sessionCls(s.session_status))`,
+		`if (status === "engine down") return "bad";`,
+		`if (status === "benchmarking") return "warn";`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the dashboard has no %s", want)
+		}
+	}
+}
+
+// The title line of each banner was two characters wider than its borders, so
+// its right-hand edge stuck out of the box.
+func TestTheConsoleBannersAreAsWideAsTheirBorders(t *testing.T) {
+	s := newTestServer("http://unused", &fakeLLM{})
+	// The codes that clear the screen share the first border's line.
+	frame := strings.TrimPrefix(consoleOutput(t, s), "\033[H\033[2J")
+	lines := strings.Split(ansi.ReplaceAllString(frame, ""), "\n")
+	for _, title := range []string{"FLOCKADOO PROVIDER CLIENT", "FLOCK STATUS", "GPU INFORMATION"} {
+		t.Run(title, func(t *testing.T) {
+			at := slices.IndexFunc(lines, func(l string) bool {
+				return strings.HasPrefix(l, "║") && strings.Contains(l, title)
+			})
+			if at < 1 || at+1 >= len(lines) {
+				t.Fatalf("the console has no %s banner:\n%s", title, strings.Join(lines, "\n"))
+			}
+			top, middle, bottom := []rune(lines[at-1]), []rune(lines[at]), []rune(lines[at+1])
+			if len(middle) != len(top) || len(middle) != len(bottom) {
+				t.Errorf("widths: top %d, title %d, bottom %d; want them equal", len(top), len(middle), len(bottom))
+			}
+		})
 	}
 }
 
