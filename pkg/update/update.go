@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -43,8 +44,15 @@ func FetchRelease(ctx context.Context, platformURL string) (Release, error) {
 	if rel.Latest == "" {
 		return Release{}, fmt.Errorf("node has not published a client version yet")
 	}
+	// The version becomes part of the download address, where "..", a query
+	// or a fragment would name something else.
+	if !releaseVersion.MatchString(rel.Latest) {
+		return Release{}, fmt.Errorf("node published %q, which is not a release version", rel.Latest)
+	}
 	return rel, nil
 }
+
+var releaseVersion = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+$`)
 
 // Remember stores the server's release so the running console and tray can show it.
 func Remember(rel Release) {
