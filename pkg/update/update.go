@@ -92,7 +92,7 @@ func Apply(ctx context.Context, platformURL string, checkOnly bool, out io.Write
 	if checkOnly {
 		return nil
 	}
-	if running, err := daemonRunning(ctx); err != nil {
+	if running, err := daemonRunning(ctx, ""); err != nil {
 		return err
 	} else if running {
 		return fmt.Errorf("flockadoo is running. Stop it, then run 'flockadoo update' again")
@@ -363,7 +363,7 @@ func copyRegularFile(src, dst string) error {
 	return nil
 }
 
-func daemonRunning(ctx context.Context) (bool, error) {
+func daemonRunning(ctx context.Context, _ string) (bool, error) {
 	path, err := configPath()
 	if err != nil || path == "" {
 		return false, nil //nolint:nilerr // no config path: no daemon to look for
