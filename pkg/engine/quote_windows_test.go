@@ -16,7 +16,7 @@ func TestPowerShellRunsNothingInsideAQuotedValue(t *testing.T) {
 	} {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		script := "[Console]::OutputEncoding = [Text.Encoding]::UTF8; [Console]::Out.Write(" + quote(v) + ")"
-		out, err := exec.CommandContext(ctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", script).CombinedOutput() //nolint:gosec // G204: the test's own hostile values are what is under test
+		out, err := exec.CommandContext(ctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", script).CombinedOutput()
 		cancel()
 		if err != nil || string(out) != v {
 			t.Errorf("%q: PowerShell saw %q (%v)", v, out, err)
