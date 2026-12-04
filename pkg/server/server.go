@@ -23,7 +23,6 @@ import (
 	"github.com/Flockadoo/flockadoo/pkg/usermsg"
 	"github.com/Flockadoo/flockadoo/pkg/verify"
 	"github.com/Flockadoo/flockadoo/pkg/winglink"
-	"github.com/gorilla/mux"
 	"go.uber.org/zap"
 )
 
@@ -349,7 +348,7 @@ func (s *Server) Start() error {
 	s.lifeMu.Unlock()
 
 	if s.console != nil {
-		s.printStartupBanner()
+		s.redrawConsole()
 		go s.consoleUpdater()
 	}
 
@@ -392,19 +391,19 @@ func (s *Server) tunnel() *connect.Client {
 // serves no inference: that arrives only on the tunnel (decision DC3), and a
 // provider who wants their own model locally talks to their engine.
 func (s *Server) localMux() http.Handler {
-	r := mux.NewRouter()
-	r.HandleFunc("/", s.handleDashboard).Methods(http.MethodGet)
-	r.HandleFunc("/api/status", s.handleStatus).Methods(http.MethodGet)
-	r.HandleFunc("/api/health", s.handleHealth).Methods(http.MethodGet)
-	r.HandleFunc("/api/busy", s.handleBusy).Methods(http.MethodGet)
+	r := http.NewServeMux()
+	r.HandleFunc("GET /{$}", s.handleDashboard)
+	r.HandleFunc("GET /api/status", s.handleStatus)
+	r.HandleFunc("GET /api/health", s.handleHealth)
+	r.HandleFunc("GET /api/busy", s.handleBusy)
 	return r
 }
 
 func (s *Server) inferenceMux() http.Handler {
-	r := mux.NewRouter()
-	r.HandleFunc("/v1/chat/completions", s.handleChatCompletions).Methods(http.MethodPost)
-	r.HandleFunc("/v1/completions", s.handleCompletions).Methods(http.MethodPost)
-	r.HandleFunc("/v1/embeddings", s.handleEmbeddings).Methods(http.MethodPost)
+	r := http.NewServeMux()
+	r.HandleFunc("POST /v1/chat/completions", s.handleChatCompletions)
+	r.HandleFunc("POST /v1/completions", s.handleCompletions)
+	r.HandleFunc("POST /v1/embeddings", s.handleEmbeddings)
 	return r
 }
 
@@ -610,31 +609,9 @@ func (s *Server) writeFlockStatus(ctx context.Context, buf *bytes.Buffer, snap S
 	}
 }
 
-// printStartupBanner prints a nice startup banner with GPU info
-func (s *Server) printStartupBanner() {
-	// Just use the redrawConsole method to avoid duplication
-	s.redrawConsole()
-}
-
 // logRequest logs a request to the console
 func (s *Server) logRequest(method, path string, statusCode int, outcome relay.Outcome, startTime time.Time) {
 	duration := time.Since(startTime)
-
-	// Format the log entry
-	switch {
-	case outcome == relay.Completed && statusCode >= 200 && statusCode < 300:
-		s.requestStats.mutex.Lock()
-		s.requestStats.Success++
-		s.requestStats.mutex.Unlock()
-	case statusCode == 401:
-		s.requestStats.mutex.Lock()
-		s.requestStats.Unauthorized++
-		s.requestStats.mutex.Unlock()
-	default:
-		s.requestStats.mutex.Lock()
-		s.requestStats.Errors++
-		s.requestStats.mutex.Unlock()
-	}
 
 	timestamp := time.Now().Format("15:04:05.000")
 	entry := RequestLog{
@@ -661,11 +638,6 @@ func (s *Server) logRequest(method, path string, statusCode int, outcome relay.O
 		zap.Int("status", statusCode),
 		zap.String("outcome", outcome.String()),
 		zap.Duration("duration", duration))
-}
-
-// logError writes a request failure to error.log. The terminal and dashboard do not show it.
-func (s *Server) logError(errMsg string) {
-	logger.Error(errMsg)
 }
 
 // verifyModel is the verdict for the model a request names, read from the

@@ -13,6 +13,8 @@ const (
 	DefaultStartTimeout = 10 * time.Minute
 	// DefaultDownloadTimeout is how long setup waits for first-run HuggingFace fetch + load.
 	DefaultDownloadTimeout = 2 * time.Hour
+	// maxEngineLog is the engine log size above which a start rotates it.
+	maxEngineLog = 50 << 20
 )
 
 // LogPath is where detached engine stdout/stderr go.
@@ -34,6 +36,11 @@ func StartDetached(spec Spec, logPath string) (<-chan error, error) {
 	}
 	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
 		return nil, fmt.Errorf("create engine log directory: %w", err)
+	}
+	// The engine only appends, so a large log is put aside here, keeping one.
+	// A failure (Windows, a log still held open) leaves it where it is.
+	if info, err := os.Stat(logPath); err == nil && info.Size() > maxEngineLog {
+		_ = os.Rename(logPath, logPath+".1")
 	}
 	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {

@@ -17,7 +17,6 @@ import (
 	"github.com/Flockadoo/flockadoo/pkg/llm"
 	"github.com/Flockadoo/flockadoo/pkg/logger"
 	"github.com/Flockadoo/flockadoo/pkg/verify"
-	"github.com/gorilla/mux"
 	"go.uber.org/zap"
 )
 
@@ -85,8 +84,8 @@ func TestWriteDeadlineOnRealServer(t *testing.T) {
 	node := nodeStub(t)
 	s := newTestServer(node.URL, &sseLLM{body: "data: [DONE]\n\n"})
 	s.config.Provider.Model = "m"
-	r := mux.NewRouter()
-	r.HandleFunc("/v1/chat/completions", s.handleChatCompletions).Methods(http.MethodPost)
+	r := http.NewServeMux()
+	r.HandleFunc("POST /v1/chat/completions", s.handleChatCompletions)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

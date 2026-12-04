@@ -76,7 +76,11 @@ func ExplainStartFailure(err error, logPath string, offset int64) error {
 		return err
 	}
 	defer func() { _ = f.Close() }()
-	if size := LogOffset(logPath); size-offset > logTail {
+	size := LogOffset(logPath)
+	if size < offset {
+		offset = 0 // the start rotated the log
+	}
+	if size-offset > logTail {
 		offset = size - logTail
 	}
 	if _, seekErr := f.Seek(offset, io.SeekStart); seekErr != nil {

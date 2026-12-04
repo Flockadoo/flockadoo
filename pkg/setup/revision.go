@@ -54,7 +54,7 @@ func ensureRevision(ctx context.Context, cfg *config.Config, d revisionDeps) err
 		}
 	}
 	cached := func(sha string) bool {
-		repo, file := firstNonEmpty(cfg.Provider.HFRepo, cfg.Provider.Model), cfg.Provider.GGUFFile
+		repo, file := engine.FirstNonEmpty(cfg.Provider.HFRepo, cfg.Provider.Model), cfg.Provider.GGUFFile
 		if r, ok := byRev[sha]; ok {
 			repo, file = r.HFRepo, ggufOf(r)
 		}

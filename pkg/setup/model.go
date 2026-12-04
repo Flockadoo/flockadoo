@@ -17,6 +17,7 @@ import (
 
 	"github.com/Flockadoo/flockadoo/internal/config"
 	"github.com/Flockadoo/flockadoo/internal/hfget"
+	"github.com/Flockadoo/flockadoo/pkg/engine"
 	"github.com/Flockadoo/flockadoo/pkg/verify"
 )
 
@@ -395,7 +396,7 @@ func modelVerify(ctx context.Context, args []string, d modelDeps) error {
 	if sha == "" && alias == cfg.Provider.Model {
 		sha = cfg.Provider.HFRevision
 	}
-	repo := firstNonEmpty(cfg.Provider.HFRepo, alias)
+	repo := engine.FirstNonEmpty(cfg.Provider.HFRepo, alias)
 	if alias != cfg.Provider.Model {
 		repo = alias
 	}

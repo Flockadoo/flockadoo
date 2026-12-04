@@ -75,9 +75,10 @@ func Notice(rel Release) (message string, required bool) {
 	return "", false
 }
 
-// Apply downloads the newest build, checks checksums.txt, and replaces this binary.
+// Apply downloads the newest build, checks checksums.txt, and replaces this
+// binary. configPath is the config the client runs from ("" for the default).
 // The caller must not be the running daemon. Progress goes to out.
-func Apply(ctx context.Context, platformURL string, checkOnly bool, out io.Writer) error {
+func Apply(ctx context.Context, platformURL, configPath string, checkOnly bool, out io.Writer) error {
 	if config.InDocker() {
 		_, _ = fmt.Fprintln(out, "This client is running in Docker. Pull the latest image and restart the container.")
 		return nil
@@ -100,7 +101,7 @@ func Apply(ctx context.Context, platformURL string, checkOnly bool, out io.Write
 	if checkOnly {
 		return nil
 	}
-	if running, err := daemonRunning(ctx); err != nil {
+	if running, err := daemonRunning(ctx, configPath); err != nil {
 		return err
 	} else if running {
 		return fmt.Errorf("flockadoo is running. Stop it, then run 'flockadoo update' again")
@@ -371,12 +372,14 @@ func copyRegularFile(src, dst string) error {
 	return nil
 }
 
-func daemonRunning(ctx context.Context) (bool, error) {
-	path, err := configPath()
-	if err != nil || path == "" {
-		return false, nil //nolint:nilerr // no config path: no daemon to look for
+func daemonRunning(ctx context.Context, configPath string) (bool, error) {
+	if configPath == "" {
+		var err error
+		if configPath, err = config.DefaultPath(); err != nil {
+			return false, nil //nolint:nilerr // no config path: no daemon to look for
+		}
 	}
-	cfg, err := config.Load(path)
+	cfg, err := config.Load(configPath)
 	if err != nil {
 		return false, nil //nolint:nilerr // no daemon starts from a config that does not load
 	}
@@ -392,12 +395,4 @@ func daemonRunning(ctx context.Context) (bool, error) {
 	}
 	_ = resp.Body.Close()
 	return resp.StatusCode == http.StatusOK, nil
-}
-
-func configPath() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(home, ".config", "flockadoo", "config.yaml"), nil
 }

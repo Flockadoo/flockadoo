@@ -220,8 +220,11 @@ func (r *Reporter) sendNodeHealth(ctx context.Context, status string, gpuInfo *g
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent {
-		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("node health: %s", bytes.TrimSpace(msg))
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
+		if up := nodeapi.ParseUpgrade(resp.StatusCode, msg); up != nil {
+			return up
+		}
+		return fmt.Errorf("node health: %s", bytes.TrimSpace(msg[:min(len(msg), 512)]))
 	}
 	r.lastUpdateMutex.Lock()
 	r.lastUpdateTime = time.Now()

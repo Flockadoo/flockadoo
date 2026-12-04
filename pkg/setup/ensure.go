@@ -11,16 +11,10 @@ import (
 	"github.com/Flockadoo/flockadoo/pkg/engine"
 )
 
-// EnsureOnStart checks the configured inference engine before the dashboard.
+// EnsureOnStartAt checks the configured inference engine before the dashboard.
 // Interactive TTYs prompt to start it when it is down; otherwise auto_start
-// decides. A spinner stays on stdout until the engine is serving.
-func EnsureOnStart(ctx context.Context, cfg *config.Config, io Streams) error {
-	_, err := EnsureOnStartAt(ctx, cfg, "", io)
-	return err
-}
-
-// EnsureOnStartAt is EnsureOnStart that also picks, downloads and remembers
-// the commit to serve before it starts an engine (model revisions C4),
+// decides. A spinner stays on stdout until the engine is serving. It also picks,
+// downloads and remembers the commit to serve before it starts an engine (model revisions C4),
 // saving the choice to the config file at configPath.
 // The report says what the start found that the dashboard shows.
 func EnsureOnStartAt(ctx context.Context, cfg *config.Config, configPath string, io Streams) (StartReport, error) {

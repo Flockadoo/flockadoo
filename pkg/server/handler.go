@@ -13,6 +13,7 @@ import (
 
 	"github.com/Flockadoo/flockadoo/internal/admission"
 	"github.com/Flockadoo/flockadoo/internal/relay"
+	"github.com/Flockadoo/flockadoo/pkg/logger"
 	"github.com/Flockadoo/flockadoo/pkg/usermsg"
 	"github.com/Flockadoo/flockadoo/pkg/verify"
 )
@@ -48,7 +49,7 @@ func streamWriteDeadline(header string, arrived time.Time) (time.Time, bool) {
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	report, err := s.healthReporter.GetHealthReport(r.Context())
 	if err != nil {
-		s.logError(fmt.Sprintf("Failed to get health report: %v", err))
+		logger.Error(fmt.Sprintf("Failed to get health report: %v", err))
 		http.Error(w, usermsg.HTTP(err, s.config.PlatformType()), http.StatusInternalServerError)
 		return
 	}
@@ -112,7 +113,7 @@ func (s *Server) handleInference(w http.ResponseWriter, r *http.Request, llmPath
 	defer func() {
 		if p := recover(); p != nil {
 			if err, ok := p.(error); !ok || !errors.Is(err, http.ErrAbortHandler) {
-				s.logError(fmt.Sprintf("relay panic: %v", p))
+				logger.Error(fmt.Sprintf("relay panic: %v", p))
 			}
 		}
 		s.logRequest(r.Method, r.URL.Path, res.status, res.outcome, start)
@@ -224,7 +225,7 @@ func (s *Server) relayRequest(w http.ResponseWriter, r *http.Request, llmPath st
 
 	llmResp, err := s.llmClient.ForwardRequest(engineCtx, llmPath, body, env.Stream)
 	if err != nil {
-		s.logError(fmt.Sprintf("Failed to forward request to LLM provider: %v", err))
+		logger.Error(fmt.Sprintf("Failed to forward request to LLM provider: %v", err))
 		http.Error(w, usermsg.HTTP(err, s.config.PlatformType()), http.StatusBadGateway)
 		s.suspectEngine()
 		return ended(http.StatusBadGateway, relay.EngineUnreachable, false)
@@ -260,7 +261,7 @@ func (s *Server) relayRequest(w http.ResponseWriter, r *http.Request, llmPath st
 			return result{status: status, outcome: relay.Completed}
 		}
 		if readErr != nil {
-			s.logError(fmt.Sprintf("Failed to read LLM response: %v", readErr))
+			logger.Error(fmt.Sprintf("Failed to read LLM response: %v", readErr))
 			return ended(status, relay.EngineFailed, true)
 		}
 	}
