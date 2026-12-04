@@ -92,7 +92,12 @@ func Apply(ctx context.Context, platformURL, configPath string, checkOnly bool, 
 	if err != nil {
 		return err
 	}
-	if !nodeapi.Newer(rel.Latest, version.Version) && !nodeapi.Newer(rel.Min, version.Version) {
+	// An update only goes forward: a minimum above the published release must
+	// not install that release over a newer client.
+	if !nodeapi.Newer(rel.Latest, version.Version) {
+		if nodeapi.Newer(rel.Min, version.Version) {
+			return fmt.Errorf("the server requires flockadoo %s, but its latest release %s is not newer than this %s", rel.Min, rel.Latest, version.Version)
+		}
 		_, _ = fmt.Fprintf(out, "flockadoo %s is up to date.\n", version.Version)
 		return nil
 	}
