@@ -44,6 +44,12 @@ func (s *Server) setActiveSession(key string) {
 	}
 	now := time.Now()
 	s.sessions[key] = now
+	// isActiveSession checks an entry's age itself, so clearing out is only
+	// about size.
+	if now.Sub(s.sessionsPruned) < time.Minute {
+		return
+	}
+	s.sessionsPruned = now
 	cutoff := now.Add(-sessionMemory)
 	for k, seen := range s.sessions {
 		if seen.Before(cutoff) {

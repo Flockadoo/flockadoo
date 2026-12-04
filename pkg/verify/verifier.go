@@ -482,11 +482,6 @@ func applyResult(m *llm.Model, res Result) {
 	m.SizeBytes = res.SizeBytes
 }
 
-// IsInferenceAllowed returns true when the model may serve traffic.
-func IsInferenceAllowed(status string) bool {
-	return status == string(StatusVerified)
-}
-
 // CatalogClient exposes the public model catalog.
 func (v *Verifier) CatalogClient() *Catalog {
 	return v.catalog

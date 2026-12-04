@@ -96,8 +96,8 @@ func SpecFromConfig(cfg *config.Config) (Spec, error) {
 	if !ok {
 		return Spec{}, fmt.Errorf("unknown engine %q", cfg.Provider.Engine)
 	}
-	bin := BinPath(kind, firstNonEmpty(ResolveBin(kind, cfg.Provider.EngineBin), cfg.Provider.EngineBin))
-	hfRepo := firstNonEmpty(cfg.Provider.HFRepo, cfg.Provider.Model)
+	bin := BinPath(kind, FirstNonEmpty(ResolveBin(kind, cfg.Provider.EngineBin), cfg.Provider.EngineBin))
+	hfRepo := FirstNonEmpty(cfg.Provider.HFRepo, cfg.Provider.Model)
 	opts := ServeOptsFromConfig(cfg)
 	if opts.Revision != "" {
 		// llama.cpp serves the commit's file from the hub cache (C3).

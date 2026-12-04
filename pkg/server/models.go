@@ -68,14 +68,12 @@ type Server struct {
 	// conversation can wait for a slot. There is no per-session lock:
 	// parallel agent calls often share one key, and serialising them
 	// would throw away the batching the slot limit exists for.
-	sessionMu    sync.Mutex
-	sessions     map[string]time.Time
-	server       *http.Server
-	requestStats struct {
+	sessionMu      sync.Mutex
+	sessions       map[string]time.Time
+	sessionsPruned time.Time
+	server         *http.Server
+	requestStats   struct {
 		Total        int
-		Success      int
-		Errors       int
-		Unauthorized int
 		LastRequests []RequestLog
 		mutex        sync.Mutex
 	}

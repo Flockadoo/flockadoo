@@ -87,7 +87,7 @@ func Execute(opts Options, io Streams) error {
 
 	var kind engine.Kind
 	if plan.Role == "master" || plan.Role == "worker" {
-		kind, err = resolveEngine(hostGOOS, firstNonEmpty(plan.ServiceType, "vllm"))
+		kind, err = resolveEngine(hostGOOS, engine.FirstNonEmpty(plan.ServiceType, "vllm"))
 		if err != nil {
 			return err
 		}
@@ -104,112 +104,15 @@ func Execute(opts Options, io Streams) error {
 		}
 	}
 
-	detected := detectEngine(kind)
-	autoStart := true
-	pinned := ""
-	if kind == engine.KindVLLM {
-		pinned = strings.TrimSpace(plan.VLLMVersion)
+	found, err := ensureEngine(cfg, opts, kind, plan, external, io)
+	if err != nil {
+		return err
 	}
-	// First-time workers must wait for the master's pin. An existing vLLM
-	// install is not a pin — joining with it starts a mixed-version flock.
-	// Enrolled re-runs keep going when the engine route omits the version
-	// (transient fetch miss); those machines already joined.
-	if plan.Role == "worker" && kind == engine.KindVLLM && pinned == "" && !cfg.EnrolledWorker() {
-		return fmt.Errorf("this flock has no vLLM version yet. Run setup on the master first")
-	}
-	// Every machine installs the pin, and the client refuses a release below
-	// the minimum, so such a pin would stop the whole flock.
-	if pinned != "" && engine.TooOld(kind, pinned) {
-		return fmt.Errorf("this flock pins vLLM %s, and Flockadoo needs vLLM %s or newer. Ask the flock's owner to change the vLLM version on the Nodes page", pinned, engine.MinVLLMVersion)
-	}
-	// unsupported is an installed vLLM older than Flockadoo supports that is
-	// still in place: it is never started.
-	unsupported := false
-	if detected.Found && (kind == engine.KindVLLM || kind == engine.KindVLLMMetal) && (!external || plan.Role == "worker") {
-		have := engine.InstalledVersion(context.Background(), detected.Bin) //nolint:forbidigo // the wizard has no caller context yet (CLU-4, item K1); InstalledVersion bounds the call itself
-		var notice, question, kept, want string
-		switch {
-		case pinned != "" && have != "" && have != pinned:
-			question = fmt.Sprintf("vLLM %s is installed. This flock uses vLLM %s. Reinstall it now?", have, pinned)
-			kept = fmt.Sprintf("Leaving vLLM %s installed. This flock uses vLLM %s, so it may not start.", have, pinned)
-			want = pinned
-		case engine.TooOld(kind, have):
-			unsupported = true
-			notice = fmt.Sprintf("%s %s is installed. Flockadoo needs vLLM %s or newer.", engine.Label(kind), have, engine.MinVLLMVersion)
-			question = "Reinstall it now?"
-			kept = fmt.Sprintf("Leaving %s %s installed. The client will not serve through it. Run flockadoo setup again to install a supported release.", engine.Label(kind), have)
-		}
-		if question != "" {
-			if notice != "" {
-				_, _ = fmt.Fprintln(io.Out, notice)
-			}
-			reinstall := opts.Yes || plan.Role == "worker"
-			if !reinstall {
-				ok, err := promptYes(io.In, io.Out, question)
-				if err != nil {
-					return err
-				}
-				reinstall = ok
-			}
-			if reinstall {
-				release := "vLLM " + want
-				if want == "" {
-					release = "the current " + engine.Label(kind) + " release"
-				}
-				_, _ = fmt.Fprintf(io.Out, "Installing %s...\n", release)
-				if err := installEngine(context.Background(), kind, want, io.Out); err != nil { //nolint:forbidigo // the wizard has no caller context yet (CLU-4, item K1)
-					if plan.Role == "worker" {
-						// Exchange spends the join code. Do not enroll on the
-						// wrong (or now-missing) vLLM after a failed reinstall.
-						return fmt.Errorf("install %s: %w", release, err)
-					}
-					_, _ = fmt.Fprintf(io.Err, "install failed: %v\n", err)
-					autoStart = false
-				} else {
-					detected = detectEngine(kind)
-					unsupported = false
-				}
-			} else {
-				autoStart = false
-				_, _ = fmt.Fprintln(io.Err, kept)
-			}
-		}
-	}
-	if !detected.Found && external && plan.Role != "worker" {
-		autoStart = false
-	} else if !detected.Found {
-		doInstall := opts.Install || (plan.Role == "worker")
-		if !doInstall && !opts.Yes {
-			q := fmt.Sprintf("%s is not installed. Install it now?", engine.Label(kind))
-			if detected.Unusable != "" {
-				q = fmt.Sprintf("%s at %s cannot run (%s). Reinstall it now?", engine.Label(kind), detected.Bin, detected.Unusable)
-			}
-			ok, err := promptYes(io.In, io.Out, q)
-			if err != nil {
-				return err
-			}
-			doInstall = ok
-		}
-		if doInstall {
-			_, _ = fmt.Fprintf(io.Out, "Installing %s...\n", engine.Label(kind))
-			if err := installEngine(context.Background(), kind, pinned, io.Out); err != nil { //nolint:forbidigo // the wizard has no caller context yet (CLU-4, item K1)
-				if plan.Role == "worker" {
-					return fmt.Errorf("install %s: %w", engine.Label(kind), err)
-				}
-				_, _ = fmt.Fprintf(io.Err, "install failed: %v\n", err)
-				autoStart = false
-			} else {
-				detected = detectEngine(kind)
-			}
-		} else {
-			autoStart = false
-			_, _ = fmt.Fprintf(io.Out, "Skipping install. You can install %s later and re-run flockadoo setup.\n", kind)
-		}
-	}
+	detected, autoStart, unsupported := found.Detected, found.autoStart, found.unsupported
 	if detected.Found {
 		_, _ = fmt.Fprintf(io.Out, "Found %s at %s\n", kind, detected.Bin)
 	}
-	bin := engine.BinPath(kind, firstNonEmpty(detected.Bin, cfg.Provider.EngineBin))
+	bin := engine.BinPath(kind, engine.FirstNonEmpty(detected.Bin, cfg.Provider.EngineBin))
 	if filepath.IsAbs(bin) {
 		cfg.Provider.EngineBin = bin
 	} else if !detected.Found {
@@ -258,7 +161,7 @@ func Execute(opts Options, io Streams) error {
 			return err
 		}
 		serveOpts.Revision, serveOpts.HubCache = cfg.Provider.HFRevision, hub
-		hfRepo = firstNonEmpty(cfg.Provider.HFRepo, hfRepo)
+		hfRepo = engine.FirstNonEmpty(cfg.Provider.HFRepo, hfRepo)
 	} else if prevModel != cfg.Provider.Model || config.PlatformType(prevEngine) != config.PlatformType(cfg.Provider.Engine) {
 		cfg.Provider.HFRevision = ""
 	}
@@ -404,7 +307,7 @@ func resolveEngine(goos, name string) (engine.Kind, error) {
 }
 
 func printFlock(out io.Writer, plan flockSettings) {
-	name := firstNonEmpty(plan.Name, "this flock")
+	name := engine.FirstNonEmpty(plan.Name, "this flock")
 	if plan.Role == "worker" {
 		_, _ = fmt.Fprintf(out, "\nJoining Team Flock %s\n", name)
 	} else {
@@ -599,17 +502,13 @@ func applyServeOpts(cfg *config.Config, entry verify.CatalogEntry, hfRepo string
 	}
 }
 
-func formatSpec(spec engine.Spec) string {
-	return spec.Display()
-}
-
 const (
 	docsFlockMaster = "https://docs.flockadoo.ai/provider/team-flocks#start-the-master-first"
 	docsFlockWorker = "https://docs.flockadoo.ai/provider/joining-a-flock#start-when-the-owner-says"
 )
 
 func printFlockStart(out io.Writer, role string, spec engine.Spec) {
-	_, _ = fmt.Fprintf(out, "\n%s\n", formatSpec(spec))
+	_, _ = fmt.Fprintf(out, "\n%s\n", spec.Display())
 	if role == "worker" {
 		_, _ = fmt.Fprintln(out, "Run this after the master is up. Then start flockadoo.")
 		_, _ = fmt.Fprintln(out, docsFlockWorker)
@@ -623,7 +522,7 @@ func printFlockStart(out io.Writer, role string, spec engine.Spec) {
 // agrees to start, before the engine starts (model revisions C6).
 func maybeStart(kind engine.Kind, spec engine.Spec, cfg *config.Config, opts Options, haveBin bool, io Streams, download func(context.Context) error) error {
 	if opts.NoStart || !haveBin {
-		_, _ = fmt.Fprintf(io.Out, "\nTo serve this model later:\n  %s\n", formatSpec(spec))
+		_, _ = fmt.Fprintf(io.Out, "\nTo serve this model later:\n  %s\n", spec.Display())
 		return nil
 	}
 
@@ -631,7 +530,7 @@ func maybeStart(kind engine.Kind, spec engine.Spec, cfg *config.Config, opts Opt
 	defer cancel()
 	if engine.Healthy(ctx, kind, cfg.Provider.LLMURL) {
 		_, _ = fmt.Fprintf(io.Out, "\n%s is already running at %s.\n", kind, cfg.Provider.LLMURL)
-		_, _ = fmt.Fprintf(io.Out, "To serve the chosen model, run:\n  %s\n", formatSpec(spec))
+		_, _ = fmt.Fprintf(io.Out, "To serve the chosen model, run:\n  %s\n", spec.Display())
 		if download != nil {
 			_, _ = fmt.Fprintln(io.Out, "The model is not downloaded yet. Download it first with: flockadoo model download")
 		}
@@ -657,7 +556,7 @@ func maybeStart(kind engine.Kind, spec engine.Spec, cfg *config.Config, opts Opt
 		return nil
 	}
 
-	_, _ = fmt.Fprintf(io.Out, "\n%s\n", formatSpec(spec))
+	_, _ = fmt.Fprintf(io.Out, "\n%s\n", spec.Display())
 	startNow := opts.Yes
 	if !opts.Yes {
 		ok, err := promptYes(io.In, io.Out, fmt.Sprintf("Start %s with this model now?", kind))
@@ -707,13 +606,4 @@ func maybeStart(kind engine.Kind, spec engine.Spec, cfg *config.Config, opts Opt
 	}
 	_, _ = fmt.Fprintf(io.Out, "Engine is ready at %s.\n", cfg.Provider.LLMURL)
 	return nil
-}
-
-func firstNonEmpty(vals ...string) string {
-	for _, v := range vals {
-		if strings.TrimSpace(v) != "" {
-			return strings.TrimSpace(v)
-		}
-	}
-	return ""
 }

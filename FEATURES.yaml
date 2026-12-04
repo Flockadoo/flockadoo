@@ -9,7 +9,7 @@ features:
   - name: Gateway tunnel
     entry: connect.Client.Run dials wss://<platform>/api/connect/ws and serves the gateway's yamux streams
     code: [pkg/connect/client.go, pkg/server/server.go]
-    tests: [pkg/connect/client_test.go, pkg/connect/backoff_test.go, pkg/connect/state_test.go, pkg/server/tunnel_state_test.go, pkg/server/invariants_test.go]
+    tests: [pkg/connect/client_test.go, pkg/connect/backoff_test.go, pkg/connect/state_test.go, pkg/server/tunnel_state_test.go, pkg/server/invariants_test.go, pkg/server/routes_test.go]
     invariants: [I7]
 
   - name: Request relay
@@ -22,7 +22,7 @@ features:
   - name: Admission
     entry: admission.Gate (TryAcquire, Acquire for returning turns, ClaimIdle for probes, SetClosed for the benchmark); the relay holds a Slot per request
     code: [internal/admission/admission.go, pkg/server/inflight.go, pkg/server/handler.go]
-    tests: [internal/admission/admission_test.go, pkg/server/admission_test.go, pkg/server/handler_test.go, pkg/server/probe_benchmark_test.go]
+    tests: [internal/admission/admission_test.go, pkg/server/admission_test.go, pkg/server/handler_test.go, pkg/server/probe_benchmark_test.go, pkg/server/sessions_test.go]
     invariants: [I1, I2, I11]
 
   - name: Model verification
@@ -43,7 +43,7 @@ features:
   - name: Health report
     entry: Reporter.SendHealthReport, every 3 minutes and after each connect; node health for a Team Flock worker
     code: [pkg/health/reporter.go]
-    tests: [pkg/health/reporter_test.go, pkg/health/advertise_test.go, pkg/health/provider_type_test.go, pkg/contract/shape_test.go, pkg/contract/unified_test.go]
+    tests: [pkg/health/reporter_test.go, pkg/health/advertise_test.go, pkg/health/provider_type_test.go, pkg/contract/shape_test.go, pkg/contract/unified_test.go, pkg/health/worker_upgrade_test.go]
 
   - name: Capacity report
     entry: capacity.Sender.Loop, on every slot change and every 20 seconds
@@ -72,7 +72,7 @@ features:
   - name: Engine install and start
     entry: engine.Install, engine.StartAndWait, setup.EnsureOnStart
     code: [pkg/engine/install.go, pkg/engine/uv.go, pkg/engine/uv.json, pkg/engine/install_llama.go, pkg/engine/llama_pin.go, pkg/engine/llamacpp.json, pkg/engine/start.go, pkg/engine/detect.go, pkg/engine/health.go, pkg/engine/ensure.go, pkg/engine/pin.go, pkg/engine/kind.go, pkg/engine/minversion.go, pkg/setup/ensure.go, pkg/setup/revision.go, pkg/engine/orphans.go, pkg/engine/orphans_unix.go, pkg/engine/orphans_windows.go, pkg/setup/orphans.go, pkg/engine/memory.go, pkg/setup/startfit.go, pkg/engine/share.go, pkg/setup/share.go]
-    tests: [pkg/engine/*_test.go, pkg/setup/ensure_test.go, pkg/setup/revision_test.go, pkg/setup/orphans_test.go, pkg/setup/startfit_test.go, pkg/setup/share_test.go, pkg/setup/share_unix_test.go, pkg/setup/start_report_test.go, cmd/engine_version_test.go, pkg/engine/metal_test.go]
+    tests: [pkg/engine/*_test.go, pkg/setup/ensure_test.go, pkg/setup/revision_test.go, pkg/setup/orphans_test.go, pkg/setup/startfit_test.go, pkg/setup/share_test.go, pkg/setup/share_unix_test.go, pkg/setup/start_report_test.go, cmd/engine_version_test.go, pkg/engine/metal_test.go, pkg/engine/enginelog_test.go]
     invariants: [I10]
 
   - name: Model download
@@ -82,7 +82,7 @@ features:
 
   - name: Setup wizard
     entry: setup.Execute (flockadoo setup)
-    code: [pkg/setup/command.go, pkg/setup/wizard.go, pkg/setup/prompt.go, pkg/setup/spinner.go]
+    code: [pkg/setup/command.go, pkg/setup/wizard.go, pkg/setup/prompt.go, pkg/setup/spinner.go, pkg/setup/wizard_engine.go]
     tests: [pkg/setup/wizard_test.go, pkg/setup/serve_opts_test.go, pkg/setup/engine_checks_test.go, pkg/setup/spinner_test.go]
 
   - name: Compatibility check
@@ -105,7 +105,7 @@ features:
   - name: Self-update
     entry: update.Apply (flockadoo update); the 426 handling on every node call
     code: [pkg/update/update.go, pkg/nodeapi/client.go]
-    tests: [pkg/update/update_test.go, pkg/nodeapi/client_test.go, pkg/update/source_test.go, internal/tools/check/scripts_test.go]
+    tests: [pkg/update/update_test.go, pkg/nodeapi/client_test.go, pkg/update/source_test.go, pkg/update/running_test.go, internal/tools/check/scripts_test.go]
 
   - name: Dashboard, console and tray
     entry: Server.snapshot and redrawConsole; /api/status, /api/health, /api/busy; the Windows tray

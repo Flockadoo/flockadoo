@@ -145,7 +145,7 @@ func ServeSpec(kind Kind, bin, modelAlias, hfRepo string, opts ServeOpts) Spec {
 	spec := Spec{Bin: bin, URL: DefaultURL(kind)}
 	switch kind {
 	case KindVLLM, KindVLLMMetal:
-		repo := firstNonEmpty(hfRepo, modelAlias)
+		repo := FirstNonEmpty(hfRepo, modelAlias)
 		spec.Args = []string{"serve", repo, "--host", "127.0.0.1", "--port", "8000"}
 		if modelAlias != "" && modelAlias != repo {
 			spec.Args = append(spec.Args, "--served-model-name", modelAlias)
@@ -164,8 +164,8 @@ func ServeSpec(kind Kind, bin, modelAlias, hfRepo string, opts ServeOpts) Spec {
 			spec.Env = append(spec.Env, "VLLM_ALLOW_LONG_MAX_MODEL_LEN=1")
 		}
 	case KindLlamaCpp:
-		repo := firstNonEmpty(hfRepo, modelAlias)
-		name := firstNonEmpty(modelAlias, repo)
+		repo := FirstNonEmpty(hfRepo, modelAlias)
+		name := FirstNonEmpty(modelAlias, repo)
 		// The cached file of the commit the client downloaded (model revisions
 		// C3); without one, llama-server fetches the repo itself, as before.
 		source := []string{"--hf-repo", repo, "--hf-file", opts.GGUFFile}
@@ -350,7 +350,8 @@ func Headless(args []string) bool {
 	return hasArg(args, "--headless")
 }
 
-func firstNonEmpty(vals ...string) string {
+// FirstNonEmpty is the first value that is not blank, trimmed.
+func FirstNonEmpty(vals ...string) string {
 	for _, v := range vals {
 		if strings.TrimSpace(v) != "" {
 			return strings.TrimSpace(v)

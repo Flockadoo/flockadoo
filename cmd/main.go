@@ -308,61 +308,7 @@ func main() {
 		serverErr <- srv.Start()
 	}()
 
-	go func() {
-		interval := health.ReportInterval
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
-		upgradeLogged := false
-
-		report := func(msg string) bool {
-			// A tunnel stopped for good (rejected key, replaced, upgrade
-			// required) stops the reports too (decision DC8).
-			if !srv.TunnelActive() {
-				return true
-			}
-			err := healthReporter.SendHealthReport(ctx)
-			if setup.NodeRemoved(err) {
-				logger.Error("The owner removed this machine from the flock. Re-run setup and paste a new join code.", zap.Error(err))
-				return false
-			}
-			next := nodeapi.HealthInterval(err, health.ReportInterval)
-			if next != interval {
-				interval = next
-				ticker.Reset(interval)
-			}
-			if err == nil {
-				upgradeLogged = false
-				return true
-			}
-			if nodeapi.IsUpgradeRequired(err) {
-				if !upgradeLogged {
-					logger.Error(msg, zap.Error(err))
-					upgradeLogged = true
-				}
-				return true
-			}
-			logger.Error(msg, zap.Error(err))
-			return true
-		}
-
-		if ctx.Err() != nil {
-			return
-		}
-		if !report("Failed to send initial health report") {
-			return
-		}
-
-		for {
-			select {
-			case <-ticker.C:
-				if !report("Failed to send health report") {
-					return
-				}
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
+	go reportHealth(ctx, srv, healthReporter)
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
@@ -460,6 +406,64 @@ func main() {
 	}
 }
 
+// reportHealth sends the health report now and then on its interval, until ctx
+// ends or this machine is removed from its flock.
+func reportHealth(ctx context.Context, srv *server.Server, healthReporter *health.Reporter) {
+	interval := health.ReportInterval
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	upgradeLogged := false
+
+	report := func(msg string) bool {
+		// A tunnel stopped for good (rejected key, replaced, upgrade
+		// required) stops the reports too (decision DC8).
+		if !srv.TunnelActive() {
+			return true
+		}
+		err := healthReporter.SendHealthReport(ctx)
+		if setup.NodeRemoved(err) {
+			logger.Error("The owner removed this machine from the flock. Re-run setup and paste a new join code.", zap.Error(err))
+			return false
+		}
+		next := nodeapi.HealthInterval(err, health.ReportInterval)
+		if next != interval {
+			interval = next
+			ticker.Reset(interval)
+		}
+		if err == nil {
+			upgradeLogged = false
+			return true
+		}
+		if nodeapi.IsUpgradeRequired(err) {
+			if !upgradeLogged {
+				logger.Error(msg, zap.Error(err))
+				upgradeLogged = true
+			}
+			return true
+		}
+		logger.Error(msg, zap.Error(err))
+		return true
+	}
+
+	if ctx.Err() != nil {
+		return
+	}
+	if !report("Failed to send initial health report") {
+		return
+	}
+
+	for {
+		select {
+		case <-ticker.C:
+			if !report("Failed to send health report") {
+				return
+			}
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
 func isFatalServerErr(err error) bool {
 	return err != nil && !errors.Is(err, http.ErrServerClosed)
 }
@@ -484,11 +488,11 @@ func runUpdate(args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	return update.Apply(ctx, platform, *checkOnly, os.Stdout)
+	return update.Apply(ctx, platform, path, *checkOnly, os.Stdout)
 }
 
 func watchClientVersion(ctx context.Context, platformURL string) {
-	if os.Getenv("FLOCKADOO_IN_DOCKER") == "1" || platformURL == "" {
+	if config.InDocker() || platformURL == "" {
 		return
 	}
 	const timeout = 30 * time.Second
@@ -530,7 +534,7 @@ func watchClientVersion(ctx context.Context, platformURL string) {
 }
 
 func checkClientVersion(platformURL string) {
-	if os.Getenv("FLOCKADOO_IN_DOCKER") == "1" {
+	if config.InDocker() {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -622,9 +626,9 @@ func startCapacity(ctx context.Context, cfg *config.Config, configPath, llmURL s
 	sender := capacity.NewSender(cfg.Provider.URL, cfg.Provider.APIKey, srv.SlotSnapshot, llmClient)
 	sender.Active = srv.TunnelActive
 	srv.SetCapacitySender(sender)
+	srv.SetCapacityNotify(sender.Notify)
 	// A dead engine is reported, not restarted (decision DC5).
 	go srv.WatchEngine(ctx, 0)
-	srv.SetCapacityNotify(sender.Notify)
 	go sender.Loop(ctx)
 
 	// vLLM without a configured limit measures its concurrency. Close the gate

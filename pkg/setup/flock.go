@@ -50,7 +50,7 @@ func flockPlanReal(cfg *config.Config) (flockSettings, error) {
 			return flockSettings{}, fmt.Errorf("this machine is in a flock but has no saved model. Re-run setup with a new join code")
 		}
 		settings := flockSettings{
-			Role: "worker", Model: model, ServiceType: firstNonEmpty(cfg.Provider.Engine, "vllm"),
+			Role: "worker", Model: model, ServiceType: engine.FirstNonEmpty(cfg.Provider.Engine, "vllm"),
 		}
 		remote, err := winglink.FetchEngine(ctx, cfg.Provider.URL, cfg.Provider.NodeToken, true)
 		if err == nil {
@@ -66,7 +66,7 @@ func flockPlanReal(cfg *config.Config) (flockSettings, error) {
 			return flockSettings{}, fmt.Errorf("join code: %w", err)
 		}
 		if strings.TrimSpace(info.Model) == "" {
-			return flockSettings{}, fmt.Errorf("flock %s has no model set. Choose one in the dashboard, then re-run setup", firstNonEmpty(info.Name, "this flock"))
+			return flockSettings{}, fmt.Errorf("flock %s has no model set. Choose one in the dashboard, then re-run setup", engine.FirstNonEmpty(info.Name, "this flock"))
 		}
 		return flockSettings{
 			Role: "worker", Name: info.Name, Model: info.Model,
@@ -79,7 +79,7 @@ func flockPlanReal(cfg *config.Config) (flockSettings, error) {
 		return flockSettings{Role: "single"}, err
 	}
 	if strings.TrimSpace(sess.Model) == "" {
-		return flockSettings{}, fmt.Errorf("flock %s has no model set. Choose one in the dashboard, then re-run setup", firstNonEmpty(sess.Name, "this flock"))
+		return flockSettings{}, fmt.Errorf("flock %s has no model set. Choose one in the dashboard, then re-run setup", engine.FirstNonEmpty(sess.Name, "this flock"))
 	}
 	return flockSettings{
 		Role: "master", Name: sess.Name, Model: sess.Model,
@@ -184,7 +184,7 @@ func prepareFlockReal(cfg *config.Config, spec *engine.Spec) error {
 			}
 			login, auth, token = res.LoginServer, res.AuthKey, res.NodeToken
 		}
-		token = firstNonEmpty(token, cfg.Provider.NodeToken)
+		token = engine.FirstNonEmpty(token, cfg.Provider.NodeToken)
 	}
 	cfg.Provider.FlockRole = role
 	if token != "" {
@@ -258,7 +258,7 @@ func refreshFlockEngine(ctx context.Context, cfg *config.Config) error {
 		return nil
 	}
 	mode := cfg.Provider.FlockRole
-	if mode != "multi" && mode != "worker" && mode != "master" {
+	if mode != "worker" && mode != "master" {
 		return nil
 	}
 	worker := mode == "worker"
@@ -296,7 +296,7 @@ func refreshFlockEngine(ctx context.Context, cfg *config.Config) error {
 			return fmt.Errorf("%w. Run flockadoo setup again to save the model's current settings", err)
 		}
 	}
-	spec := engine.ServeSpec(kind, engine.BinPath(kind, cfg.Provider.EngineBin), cfg.Provider.Model, firstNonEmpty(cfg.Provider.HFRepo, cfg.Provider.Model), serveOpts)
+	spec := engine.ServeSpec(kind, engine.BinPath(kind, cfg.Provider.EngineBin), cfg.Provider.Model, engine.FirstNonEmpty(cfg.Provider.HFRepo, cfg.Provider.Model), serveOpts)
 	next, err := applyFlock(cfg, spec, remote)
 	if err != nil {
 		return err
