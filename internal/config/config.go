@@ -1,10 +1,12 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Flockadoo/flockadoo/pkg/logger"
@@ -243,10 +245,39 @@ func Save(path string, cfg *Config) error {
 	if err != nil {
 		return fmt.Errorf("marshal configuration: %w", err)
 	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
+	if err := replaceFile(path, data); err != nil {
 		return fmt.Errorf("write configuration file: %w", err)
 	}
 	return nil
+}
+
+// replaceFile swaps in a new private file holding data, so a crash or a full
+// disk leaves the old one whole.
+func replaceFile(path string, data []byte) error {
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		path = target
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".config-*") // created 0600
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	_, err = tmp.Write(data)
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	err = os.Rename(tmp.Name(), path)
+	if errors.Is(err, syscall.EBUSY) {
+		// A file mounted on its own into a container cannot be replaced.
+		return os.WriteFile(path, data, 0o600)
+	}
+	return err
 }
 
 // SessionQueueWait is the bounded wait for same-session queued requests.

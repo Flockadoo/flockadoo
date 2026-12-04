@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // Engine start memory plan, decision D2 (policy). The benchmark measures how
@@ -72,6 +73,9 @@ func TestALowerShareScalesTheLimitAndMeasuresAgain(t *testing.T) {
 // A new measurement records the share it was measured at.
 func TestAMeasurementRecordsItsShare(t *testing.T) {
 	w, _ := shareWatcher(t, 0.90, 0.80)
+	// Only a measurement is saved, so the engine has to answer.
+	_, srv := newEmbeddingEngine(t, steady(time.Millisecond))
+	w.EngineURL, w.client, w.Embedding = srv.URL, srv.Client(), true
 	w.step(context.Background())
 	got, ok := load(w.ConfigPath)
 	if !ok || got.MemoryShare != 0.80 {

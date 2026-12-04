@@ -196,13 +196,48 @@ func cliHasSubcommand(help, name string) bool {
 }
 
 func installVLLMMetal(ctx context.Context, w io.Writer) error {
+	// The script is downloaded whole before the working venv is removed.
+	script, err := fetchScript(ctx, vllmMetalInstallURL)
+	if err != nil {
+		return fmt.Errorf("download the vLLM Metal installer: %w", err)
+	}
+	defer func() { _ = os.Remove(script) }()
 	if home, err := os.UserHomeDir(); err == nil {
 		if err := replaceVenvDir(w, filepath.Join(home, ".venv-vllm-metal")); err != nil {
 			return err
 		}
 	}
 	_, _ = fmt.Fprintln(w, "Installing vLLM Metal via official install script...")
-	return runScript(ctx, w, vllmMetalInstallURL)
+	return runScript(ctx, w, script)
+}
+
+// fetchScript saves the script at url to a temporary file and returns its path.
+func fetchScript(ctx context.Context, url string) (path string, err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return "", err
+	}
+	resp, err := downloadClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("%s returned %d", url, resp.StatusCode)
+	}
+	f, err := os.CreateTemp("", "flockadoo-install-*.sh")
+	if err != nil {
+		return "", err
+	}
+	_, err = io.Copy(f, resp.Body)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
+		return "", err
+	}
+	return f.Name(), nil
 }
 
 func replaceVenvDir(w io.Writer, venv string) error {
@@ -226,11 +261,11 @@ func run(ctx context.Context, w io.Writer, name string, args ...string) error {
 	return cmd.Run()
 }
 
-// runScript runs a remote install script; tests replace it.
+// runScript runs a downloaded install script; tests replace it.
 var runScript = runScriptExec
 
-func runScriptExec(ctx context.Context, w io.Writer, url string) error {
-	cmd := exec.CommandContext(ctx, "bash", "-c", "curl -fsSL "+url+" | bash") //nolint:gosec // G204: url is this package's fixed vLLM Metal installer URL (vllmMetalInstallURL)
+func runScriptExec(ctx context.Context, w io.Writer, path string) error {
+	cmd := exec.CommandContext(ctx, "bash", path) //nolint:gosec // G204: path is the file fetchScript wrote from this package's fixed vLLM Metal installer URL
 	cmd.Stdout = w
 	cmd.Stderr = w
 	return cmd.Run()

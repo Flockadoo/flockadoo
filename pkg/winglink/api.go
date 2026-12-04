@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/Flockadoo/flockadoo/pkg/nodeapi"
 )
 
 type enrollResult struct {
@@ -86,7 +88,7 @@ func FetchEngine(ctx context.Context, base, token string, worker bool) (Remote, 
 // apiTimeout bounds every network API call; apiClient's own timeout matches it.
 const apiTimeout = 15 * time.Second
 
-var apiClient = &http.Client{Timeout: apiTimeout}
+var apiClient = nodeapi.NewHTTPClient(apiTimeout)
 
 func doJSON(ctx context.Context, base, method, path, token string, body any, dest any) error {
 	ctx, cancel := context.WithTimeout(ctx, apiTimeout)
