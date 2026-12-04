@@ -109,17 +109,18 @@ func ServeOptsFromCatalog(entry verify.CatalogEntry) ServeOpts {
 
 // Display is CommandLine with Env prefixed, ready to paste into a shell. The
 // values come from the platform, so each is quoted against the shell running
-// anything inside it.
+// anything inside it. Assignments use that shell's syntax: a POSIX prefix, or
+// a PowerShell $env: statement.
 func (s Spec) Display() string {
-	parts := make([]string, 0, len(s.Env)+1)
+	assignments := make([]string, 0, len(s.Env))
 	for _, kv := range s.Env {
 		if name, value, ok := strings.Cut(kv, "="); ok && envName.MatchString(name) {
-			parts = append(parts, name+"="+quote(value))
+			assignments = append(assignments, assignEnv(name, value))
 		} else {
-			parts = append(parts, quote(kv))
+			assignments = append(assignments, quote(kv))
 		}
 	}
-	return strings.Join(append(parts, s.CommandLine()), " ")
+	return formatDisplay(assignments, s.CommandLine())
 }
 
 var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)

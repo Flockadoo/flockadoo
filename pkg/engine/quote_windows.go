@@ -30,3 +30,21 @@ func quoteProgram(s string) string {
 	}
 	return s
 }
+
+// assignEnv is one PowerShell environment assignment. The value is always
+// single-quoted: unquoted, = and + are operators, and $(...) runs.
+func assignEnv(name, value string) string {
+	return "$env:" + name + "='" + singleQuotes.Replace(value) + "'"
+}
+
+// formatDisplay runs each assignment, then the command. PowerShell has no
+// NAME=value prefix; a statement ends at the semicolon.
+func formatDisplay(assignments []string, command string) string {
+	if len(assignments) == 0 {
+		return command
+	}
+	if command == "" {
+		return strings.Join(assignments, "; ")
+	}
+	return strings.Join(assignments, "; ") + "; " + command
+}
