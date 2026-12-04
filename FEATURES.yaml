@@ -105,7 +105,7 @@ features:
   - name: Self-update
     entry: update.Apply (flockadoo update); the 426 handling on every node call
     code: [pkg/update/update.go, pkg/nodeapi/client.go]
-    tests: [pkg/update/update_test.go, pkg/nodeapi/client_test.go, pkg/update/source_test.go, pkg/update/running_test.go, internal/tools/check/scripts_test.go, pkg/update/version_path_test.go]
+    tests: [pkg/update/update_test.go, pkg/nodeapi/client_test.go, pkg/update/source_test.go, pkg/update/running_test.go, internal/tools/check/scripts_test.go, pkg/update/version_path_test.go, pkg/update/downgrade_test.go]
 
   - name: Dashboard, console and tray
     entry: Server.snapshot and redrawConsole; /api/status, /api/health, /api/busy; the Windows tray
