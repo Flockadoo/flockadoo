@@ -3,33 +3,27 @@ package engine
 import (
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 )
 
 // The engine log is only appended to, so a large one is put aside at a start.
+// The log is rotated before the engine is run, so the engine need not exist:
+// Windows would not run the stand-in this test first used.
 func TestALargeEngineLogIsRotatedAtStart(t *testing.T) {
-	bin, err := exec.LookPath("true")
-	if err != nil {
-		t.Skip("no true command to stand in for an engine") //nolint:forbidigo // platform-specific: Windows has no true
-	}
 	for size, rotated := range map[int64]bool{1 << 10: false, 60 << 20: true} {
-		logPath := filepath.Join(t.TempDir(), "engine.log")
+		dir := t.TempDir()
+		logPath := filepath.Join(dir, "engine.log")
 		if err := os.WriteFile(logPath, nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Truncate(logPath, size); err != nil {
 			t.Fatal(err)
 		}
-		exited, err := StartDetached(Spec{Bin: bin}, logPath)
-		if err != nil {
-			t.Fatal(err)
+		if _, err := StartDetached(Spec{Bin: filepath.Join(dir, "no-such-engine")}, logPath); err == nil {
+			t.Fatal("an engine that does not exist started")
 		}
-		if err := <-exited; err != nil {
-			t.Fatal(err)
-		}
-		_, err = os.Stat(logPath + ".1")
+		_, err := os.Stat(logPath + ".1")
 		if (err == nil) != rotated {
 			t.Errorf("%d bytes: rotated = %v, want %v", size, err == nil, rotated)
 		}
