@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -106,34 +107,33 @@ func ServeOptsFromCatalog(entry verify.CatalogEntry) ServeOpts {
 	return opts
 }
 
-// Display is CommandLine with Env prefixed, ready to paste into a shell.
+// Display is CommandLine with Env prefixed, ready to paste into a shell. The
+// values come from the platform, so each is quoted against the shell running
+// anything inside it.
 func (s Spec) Display() string {
-	if len(s.Env) == 0 {
-		return s.CommandLine()
+	parts := make([]string, 0, len(s.Env)+1)
+	for _, kv := range s.Env {
+		if name, value, ok := strings.Cut(kv, "="); ok && envName.MatchString(name) {
+			parts = append(parts, name+"="+quote(value))
+		} else {
+			parts = append(parts, quote(kv))
+		}
 	}
-	return strings.Join(s.Env, " ") + " " + s.CommandLine()
+	return strings.Join(append(parts, s.CommandLine()), " ")
 }
+
+var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // CommandLine is a copy-pasteable shell form of Spec.
 func (s Spec) CommandLine() string {
 	parts := make([]string, 0, 1+len(s.Args))
 	if s.Bin != "" {
-		parts = append(parts, quote(s.Bin))
+		parts = append(parts, quoteProgram(s.Bin))
 	}
 	for _, a := range s.Args {
 		parts = append(parts, quote(a))
 	}
 	return strings.Join(parts, " ")
-}
-
-func quote(s string) string {
-	if s == "" {
-		return s
-	}
-	if strings.ContainsAny(s, " \t\"'") {
-		return fmt.Sprintf("%q", s)
-	}
-	return s
 }
 
 // ServeSpec builds the start command for kind.

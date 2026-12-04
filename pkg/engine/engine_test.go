@@ -164,7 +164,7 @@ func TestYarnOverrideIsACompleteRopeParametersDict(t *testing.T) {
 		t.Fatalf("env = %v", spec.Env)
 	}
 	// The display form pastes into a shell as one argument.
-	if !strings.Contains(spec.Display(), `--hf-overrides "{\"rope_parameters\":`) {
+	if !strings.Contains(spec.Display(), `--hf-overrides '{"rope_parameters":`) {
 		t.Fatalf("display = %s", spec.Display())
 	}
 }

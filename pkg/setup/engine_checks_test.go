@@ -78,7 +78,7 @@ func TestSetupPrintsTheCompleteYarnOverride(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Execute: %v\n%s", err, errBuf.String())
 	}
-	if !strings.Contains(out.String(), `\"rope_parameters\":{\"factor\":4,\"original_max_position_embeddings\":32768,\"rope_theta\":1000000,\"rope_type\":\"yarn\"}`) {
+	if !strings.Contains(out.String(), `'{"rope_parameters":{"factor":4,"original_max_position_embeddings":32768,"rope_theta":1000000,"rope_type":"yarn"}}'`) {
 		t.Fatalf("printed command:\n%s", out.String())
 	}
 	cfg, err := config.Load(cfgPath)
