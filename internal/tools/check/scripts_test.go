@@ -1,0 +1,134 @@
+package main
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+// scriptWorld runs a shell script with HOME in a temporary directory and
+// fake commands first on PATH. Each fake logs its name and arguments.
+func scriptWorld(t *testing.T, fakes map[string]string) (home string, run func(env []string, args ...string) (string, error), calls func() string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the shell scripts run on Linux and macOS only") //nolint:forbidigo // platform-specific: bash scripts
+	}
+	home = t.TempDir()
+	bin := t.TempDir()
+	log := filepath.Join(bin, "calls")
+	for name, body := range fakes {
+		script := "#!/bin/bash\necho \"" + name + " $*\" >> \"" + log + "\"\n" + body + "\n"
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run = func(env []string, args ...string) (string, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "bash", args...)
+		cmd.Env = append([]string{"HOME=" + home, "TMPDIR=" + home, "PATH=" + bin + ":/usr/bin:/bin"}, env...)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	calls = func() string {
+		raw, _ := os.ReadFile(log)
+		return string(raw)
+	}
+	return home, run, calls
+}
+
+// The image's binary is the one that runs, and a config that exists is the
+// operator's.
+func TestTheContainerKeepsItsBinaryAndItsConfig(t *testing.T) {
+	home, run, calls := scriptWorld(t, map[string]string{"flockadoo": "", "curl": "exit 1", "sudo": "exit 1"})
+	cfg := filepath.Join(home, ".config", "flockadoo", "config.yaml")
+	if err := os.MkdirAll(filepath.Dir(cfg), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg, []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := run([]string{"PROVIDER_API_KEY=k", "PROVIDER_MODEL=m"}, filepath.Join(repoRoot, "scripts", "entrypoint.sh"), "true")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if got := calls(); got != "" {
+		t.Fatalf("with a config present the entrypoint ran:\n%s", got)
+	}
+}
+
+func TestTheContainerWritesAConfigWhenThereIsNone(t *testing.T) {
+	_, run, calls := scriptWorld(t, map[string]string{"flockadoo": "", "curl": "exit 1", "sudo": "exit 1"})
+	script := filepath.Join(repoRoot, "scripts", "entrypoint.sh")
+	if out, err := run([]string{"PROVIDER_API_KEY=k", "PROVIDER_MODEL=m", "PROVIDER_TYPE=llama_cpp"}, script, "true"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	got := calls()
+	for _, want := range []string{"flockadoo setup --yes --no-start", "--api-key k", "--engine llama_cpp", "--llm-url http://127.0.0.1:8081", "--port 8080", "--model m"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("setup call %q lacks %q", got, want)
+		}
+	}
+	if strings.Contains(got, "curl") || strings.Contains(got, "sudo") {
+		t.Errorf("the entrypoint downloaded or used sudo:\n%s", got)
+	}
+	if _, err := run(nil, script, "true"); err == nil {
+		t.Error("no API key and no config must fail")
+	}
+}
+
+// A download that cannot be checked is not installed.
+func TestTheInstallerStopsWithoutChecksums(t *testing.T) {
+	_, run, calls := scriptWorld(t, map[string]string{
+		"curl": `case "$*" in
+  *api.github.com*) echo '"tag_name": "v999.0.0"' ;;
+  *checksums.txt*) exit 22 ;;
+  *) : > flockadoo.zip ;;
+esac`,
+		"unzip": "", "sudo": "", "flockadoo": "",
+	})
+	out, err := run(nil, filepath.Join(repoRoot, "scripts", "install.sh"))
+	if err == nil || strings.Contains(calls(), "sudo") {
+		t.Fatalf("err = %v, calls:\n%s\noutput:\n%s", err, calls(), out)
+	}
+}
+
+// The other two installers cannot run here, so their text is checked.
+func TestEveryInstallerChecksTheDownload(t *testing.T) {
+	for file, check := range map[string]struct{ has, lacks string }{
+		"scripts/windows-install.ps1": {"Get-FileHash", "continuing without verification"},
+		"Dockerfile":                  {"sha256sum -c", "install.sh"},
+	} {
+		raw, err := os.ReadFile(filepath.Join(repoRoot, file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(raw), check.has) || strings.Contains(string(raw), check.lacks) {
+			t.Errorf("%s: want %q and no %q", file, check.has, check.lacks)
+		}
+	}
+}
+
+// Intel Macs are not supported (README), so none is released or installed.
+func TestIntelMacsAreRefusedAndNotReleased(t *testing.T) {
+	_, run, calls := scriptWorld(t, map[string]string{
+		"uname": `if [ "$1" = "-s" ]; then echo Darwin; else echo x86_64; fi`,
+		"curl":  "exit 1", "sudo": "", "flockadoo": "",
+	})
+	out, err := run(nil, filepath.Join(repoRoot, "scripts", "install.sh"))
+	if err == nil || !strings.Contains(out, "Intel Macs are not supported") {
+		t.Errorf("err = %v, output:\n%s\ncalls:\n%s", err, out, calls())
+	}
+	raw, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", "release.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "darwin-amd64") {
+		t.Error("the release still builds an Intel Mac binary")
+	}
+}

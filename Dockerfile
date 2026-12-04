@@ -9,7 +9,7 @@ RUN apk add --no-cache curl unzip
 # Add build argument for release version
 ARG RELEASE_VERSION=latest
 
-# Download and install flockadoo binary
+# Download the release binary and check it against the release's checksums.txt
 RUN ARCH="$(uname -m)"; \
     case "${ARCH}" in \
         x86_64) ARCH_TYPE=amd64 ;; \
@@ -18,14 +18,18 @@ RUN ARCH="$(uname -m)"; \
     esac && \
     BINARY_NAME="flockadoo-linux-${ARCH_TYPE}" && \
     if [ "$RELEASE_VERSION" = "latest" ]; then \
-        DOWNLOAD_URL="https://github.com/flockadoo/flockadoo/releases/latest/download/${BINARY_NAME}.zip"; \
+        BASE_URL="https://github.com/flockadoo/flockadoo/releases/latest/download"; \
     else \
-        DOWNLOAD_URL="https://github.com/flockadoo/flockadoo/releases/download/v${RELEASE_VERSION}/${BINARY_NAME}.zip"; \
+        BASE_URL="https://github.com/flockadoo/flockadoo/releases/download/v${RELEASE_VERSION}"; \
     fi && \
-    echo "Downloading from: $DOWNLOAD_URL" && \
-    curl -Lo "/tmp/${BINARY_NAME}.zip" "$DOWNLOAD_URL" && \
-    unzip -o "/tmp/${BINARY_NAME}.zip" -d /tmp && \
-    mv "/tmp/${BINARY_NAME}" /usr/local/bin/flockadoo
+    echo "Downloading from: ${BASE_URL}/${BINARY_NAME}.zip" && \
+    cd /tmp && \
+    curl -fLo "${BINARY_NAME}.zip" "${BASE_URL}/${BINARY_NAME}.zip" && \
+    curl -fLo checksums.txt "${BASE_URL}/checksums.txt" && \
+    grep " ${BINARY_NAME}.zip\$" checksums.txt > expected.txt && \
+    sha256sum -c expected.txt && \
+    unzip -o "${BINARY_NAME}.zip" && \
+    mv "${BINARY_NAME}" /usr/local/bin/flockadoo
 
 # Combine binaries into an intermediate archive stage
 FROM scratch AS archive
@@ -48,8 +52,8 @@ RUN chmod +x /usr/local/bin/flockadoo
 RUN mkdir -p /root/.config/flockadoo /root/.local/state/flockadoo/log
 
 # Copy scripts
-COPY scripts/install.sh scripts/entrypoint.sh /app/
-RUN chmod +x /app/install.sh /app/entrypoint.sh
+COPY scripts/entrypoint.sh /app/
+RUN chmod +x /app/entrypoint.sh
 
 # The running client must not try to replace the image binary.
 ENV FLOCKADOO_IN_DOCKER=1

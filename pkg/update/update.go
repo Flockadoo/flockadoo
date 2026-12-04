@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -164,19 +165,17 @@ func assetName() string {
 	return fmt.Sprintf("flockadoo-%s-%s.zip", runtime.GOOS, runtime.GOARCH) //nolint:forbidigo // the release asset for the platform this binary runs on (PLAT-2, item H1)
 }
 
+// assetURL is the release's file on GitHub. The server names the version, not
+// the address: the binary and its checksums would both come from there.
 func assetURL(rel Release, asset string) string {
-	base := strings.TrimRight(rel.DownloadURL, "/")
 	tag := rel.Latest
 	if tag != "" && !strings.HasPrefix(tag, "v") {
 		tag = "v" + tag
 	}
-	if base == "" || strings.HasSuffix(base, "/releases/latest") {
-		if tag == "" || tag == "v" {
-			return "https://github.com/" + githubRepo + "/releases/latest/download/" + asset
-		}
-		return "https://github.com/" + githubRepo + "/releases/download/" + tag + "/" + asset
+	if tag == "" {
+		return "https://github.com/" + githubRepo + "/releases/latest/download/" + asset
 	}
-	return base + "/" + asset
+	return "https://github.com/" + githubRepo + "/releases/download/" + tag + "/" + asset
 }
 
 func checksumURL(rel Release) string {
@@ -255,8 +254,10 @@ func unzipBinary(zipPath, dir string) (string, error) {
 		return "", err
 	}
 	defer func() { _ = r.Close() }()
+	// The release zips are named for the one binary in them.
+	want := strings.TrimSuffix(filepath.Base(zipPath), ".zip")
 	for _, f := range r.File {
-		if f.FileInfo().IsDir() {
+		if name := path.Base(f.Name); f.FileInfo().IsDir() || (name != want && name != want+".exe") {
 			continue
 		}
 		src, err := f.Open()
@@ -280,7 +281,7 @@ func unzipBinary(zipPath, dir string) (string, error) {
 		}
 		return dest, nil
 	}
-	return "", fmt.Errorf("zip did not contain a binary")
+	return "", fmt.Errorf("zip did not contain %s", want)
 }
 
 func replaceExecutable(newPath string) error {
