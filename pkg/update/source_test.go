@@ -19,6 +19,43 @@ func TestTheDownloadAddressIsNotTakenFromTheServer(t *testing.T) {
 	}
 }
 
+// min_supported can force the download while latest is not a semver. GitHub
+// resolves ".." and "%2e%2e" in /releases/download, so that string would be
+// the address of the zip and of checksums.txt. A real tag still resolves.
+func TestAClientVersionCannotNameAnotherRepository(t *testing.T) {
+	bad := []string{
+		"v/../../../../../attacker/pwn/releases/download/v1.0.0",
+		"v/%2e%2e/%2e%2e/%2e%2e/%2e%2e/%2e%2e/attacker/pwn/releases/download/v1.0.0",
+		`1.4.0\..\..\attacker\pwn`,
+		"1.4.0?x=https://attacker.example/a.zip",
+		"https://attacker.example/releases/download/v1.0.0",
+		"1.4.0/flockadoo-linux-amd64.zip",
+		"v1.4.0#/../../attacker",
+	}
+	for _, latest := range bad {
+		rel := Release{Latest: latest, Min: "99.0.0", DownloadURL: "https://example.test/dl"}
+		if got := assetURL(rel, "flockadoo-linux-amd64.zip"); got != "" {
+			t.Errorf("binary URL for %q = %s", latest, got)
+		}
+		if got := checksumURL(rel); got != "" {
+			t.Errorf("checksum URL for %q = %s", latest, got)
+		}
+	}
+	for _, latest := range []string{"1.4.0", "v0.49.3", "1.2.0-test", "v1.2.0-rc.1"} {
+		rel := Release{Latest: latest, DownloadURL: "https://example.test/dl"}
+		got := assetURL(rel, "flockadoo-linux-amd64.zip")
+		prefix := "https://github.com/" + githubRepo + "/releases/download/"
+		rest := strings.TrimPrefix(got, prefix)
+		tag, file, ok := strings.Cut(rest, "/")
+		if !ok || file != "flockadoo-linux-amd64.zip" || strings.Contains(tag, "/") || !strings.HasPrefix(tag, "v") {
+			t.Errorf("latest %q -> %s", latest, got)
+		}
+		if sums := checksumURL(rel); sums != prefix+tag+"/checksums.txt" {
+			t.Errorf("latest %q checksums %s", latest, sums)
+		}
+	}
+}
+
 func zipWith(t *testing.T, asset string, names ...string) (zipPath, dir string) {
 	t.Helper()
 	dir = t.TempDir()
