@@ -15,9 +15,11 @@ import (
 	"github.com/Flockadoo/flockadoo/pkg/exechide"
 )
 
+// vllmMetalInstallURL is the official installer; a variable so tests can serve it.
+var vllmMetalInstallURL = "https://raw.githubusercontent.com/vllm-project/vllm-metal/main/install.sh"
+
 const (
-	vllmMetalInstallURL = "https://raw.githubusercontent.com/vllm-project/vllm-metal/main/install.sh"
-	vllmDocsURL         = "https://docs.vllm.ai/en/stable/getting_started/installation/gpu/index.html"
+	vllmDocsURL = "https://docs.vllm.ai/en/stable/getting_started/installation/gpu/index.html"
 	// vllmPython is the interpreter every node uses. vLLM's install path, CI,
 	// and ROCm wheels are 3.12 (supports 3.11–3.14).
 	vllmPython = "3.12"
