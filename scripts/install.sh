@@ -45,7 +45,8 @@ case "${OS}" in
     Darwin*)    
         OS_TYPE=darwin
         if [ "$ARCH" = "x86_64" ]; then
-            ARCH_TYPE=amd64
+            echo -e "${RED}Intel Macs are not supported.${NC}"
+            exit 1
         elif [ "$ARCH" = "arm64" ]; then
             ARCH_TYPE=arm64
         else
@@ -128,7 +129,8 @@ install_binary() {
             fi
             echo -e "${GREEN}Checksum verified.${NC}"
         else
-            echo -e "${YELLOW}No checksums.txt on this release; continuing without verification.${NC}"
+            echo -e "${RED}Could not download checksums.txt, so the download cannot be verified. Nothing was installed.${NC}"
+            exit 1
         fi
         # Extract binary
         echo -e "${BLUE}Extracting binary...${NC}"

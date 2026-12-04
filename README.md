@@ -145,6 +145,7 @@ Scoring uses the catalog's `min_size_bytes` plus a conservative runtime overhead
 
 The image is [`flockadoo/flockadoo`](https://hub.docker.com/r/flockadoo/flockadoo) on Docker Hub. The container always [installs without the wizard](#-install-without-the-wizard), so `PROVIDER_MODEL` is required.
 
+- The container writes its config from the environment only when it has none; a config that exists (a mounted one, say) is kept. To apply changed variables to a kept config, delete it. The client in the image is updated by pulling a newer image.
 - If the engine runs on the Docker host, bind it to `0.0.0.0` and set `LLM_URL` to `http://host.docker.internal:8000` (vLLM) or `:8081` (llama.cpp).
 - The client dials out to Flockadoo, so it needs **no** published port. To open the local dashboard from the host, set `server.host` to `0.0.0.0` in the container's config and publish the port (for example `-p 127.0.0.1:8080:8080`).
 

@@ -108,8 +108,8 @@ try {
     }
     Write-Ok "Checksum verified."
 } catch {
-    if ($_.Exception.Message -match "Checksum|checksums.txt has no entry") { throw }
-    Write-Warn "No checksums.txt on this release; continuing without verification."
+    Write-Err "Could not verify the download, so nothing was installed: $_"
+    exit 1
 }
 
 $ExtractDir = Join-Path $env:TEMP "flockadoo-extract"

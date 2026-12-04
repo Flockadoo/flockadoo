@@ -75,15 +75,11 @@ jobs:
 
           # Apple Silicon (native on the runner)
           CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -ldflags "$VERSION_FLAGS" -o build/flockadoo-darwin-arm64 ./cmd
-          # Intel
-          CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 CC="clang -arch x86_64" go build -ldflags "$VERSION_FLAGS" -o build/flockadoo-darwin-amd64 ./cmd
 
           # Fail the release if a binary came out for the wrong CPU.
           lipo -archs build/flockadoo-darwin-arm64 | grep -qx arm64
-          lipo -archs build/flockadoo-darwin-amd64 | grep -qx x86_64
 
           cd build
-          zip -r flockadoo-darwin-amd64.zip flockadoo-darwin-amd64
           zip -r flockadoo-darwin-arm64.zip flockadoo-darwin-arm64
 
       - uses: actions/upload-artifact@v4
@@ -115,7 +111,6 @@ jobs:
           files: |
             build/flockadoo-linux-amd64.zip
             build/flockadoo-linux-arm64.zip
-            build/flockadoo-darwin-amd64.zip
             build/flockadoo-darwin-arm64.zip
             build/flockadoo-windows-amd64.zip
             build/checksums.txt
