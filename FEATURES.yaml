@@ -15,7 +15,7 @@ features:
   - name: Request relay
     entry: Server.handleInference, for each request the gateway opens on the tunnel
     code: [pkg/server/handler.go, pkg/server/models.go, internal/relay/envelope.go, internal/relay/outcome.go, pkg/llm/vllm.go, pkg/llm/client.go]
-    tests: [pkg/server/handler_test.go, pkg/server/oneway_test.go, pkg/server/invariants_test.go, pkg/server/relay_test.go, internal/relay/envelope_test.go]
+    tests: [pkg/server/handler_test.go, pkg/server/oneway_test.go, pkg/server/invariants_test.go, pkg/server/relay_test.go, internal/relay/envelope_test.go, pkg/llm/redirect_test.go]
     invariants: [I3, I4, I5, I6]
     notes: inference arrives only on the tunnel, and serving it makes no call to the server (decisions DC1, DC3)
 

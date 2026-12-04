@@ -21,6 +21,10 @@ type VLLMClient struct {
 	stream  *http.Client
 }
 
+// noRedirect hands back the engine's own 3xx. An engine never redirects, and
+// following one would fetch whatever address it names and relay the answer.
+func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
 // NewVLLMClient creates a new vLLM client
 func NewVLLMClient(baseURL string, timeout time.Duration) Client {
 	logger.Debug("Creating new vLLM client",
@@ -28,8 +32,8 @@ func NewVLLMClient(baseURL string, timeout time.Duration) Client {
 		zap.Duration("timeout", timeout))
 	return &VLLMClient{
 		baseURL: baseURL,
-		client:  &http.Client{Timeout: timeout},
-		stream:  &http.Client{},
+		client:  &http.Client{Timeout: timeout, CheckRedirect: noRedirect},
+		stream:  &http.Client{CheckRedirect: noRedirect},
 	}
 }
 

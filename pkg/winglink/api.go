@@ -81,8 +81,13 @@ func FetchEngine(ctx context.Context, base, token string, worker bool) (Remote, 
 		path = "/api/provider/network/node/engine"
 	}
 	var out Remote
-	err := doJSON(ctx, base, http.MethodGet, path, token, nil, &out)
-	return out, err
+	if err := doJSON(ctx, base, http.MethodGet, path, token, nil, &out); err != nil {
+		return Remote{}, err
+	}
+	if err := out.check(); err != nil {
+		return Remote{}, err
+	}
+	return out, nil
 }
 
 // apiTimeout bounds every network API call; apiClient's own timeout matches it.
