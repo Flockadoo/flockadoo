@@ -19,6 +19,11 @@ import (
 // they were.
 func applyFlock(cfg *config.Config, spec engine.Spec, remote winglink.Remote) (engine.Spec, error) {
 	if sha := strings.ToLower(strings.TrimSpace(remote.HFRevision)); sha != "" {
+		// It is saved, put on the engine command and printed inside a command
+		// for the operator to run.
+		if !fullSHA.MatchString(sha) {
+			return engine.Spec{}, fmt.Errorf("the server named %q as the flock's commit, which is not a full commit", sha)
+		}
 		cfg.Provider.HFRevision = sha
 		// Built from the config alone, not from the saved flock command.
 		args, env := cfg.Provider.EngineArgs, cfg.Provider.EngineEnv
