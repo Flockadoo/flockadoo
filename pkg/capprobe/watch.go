@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Flockadoo/flockadoo/pkg/logger"
+	"github.com/Flockadoo/flockadoo/pkg/nodeapi"
 	"go.uber.org/zap"
 )
 
@@ -277,7 +278,9 @@ func (w *Watcher) publish(ctx context.Context, fp string, outcomes []Outcome) er
 	if fp == "" {
 		return fmt.Errorf("empty fingerprint")
 	}
-	return report(ctx, w.Client, w.PlatformURL, w.APIKey, fp, outcomes)
+	// The platform refuses a call that names no client version; w.Client is
+	// for the engine.
+	return report(ctx, nodeapi.NewHTTPClient(probeTimeout), w.PlatformURL, w.APIKey, fp, outcomes)
 }
 
 // report registers the deployment, then records this attempt.

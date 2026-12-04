@@ -179,6 +179,11 @@ func (w *Watcher) measure(ctx context.Context, fp string) {
 			before = w.Preemptions(ctx)
 		}
 		lvl := run(ctx, w.client, w.EngineURL, w.Model, n)
+		// The client is stopping: this level did not finish, and a saved
+		// result is reused on every later start.
+		if ctx.Err() != nil {
+			return
+		}
 		if w.Preemptions != nil {
 			lvl.Preemptions = int(w.Preemptions(ctx) - before)
 			if lvl.Preemptions < 0 {
@@ -218,8 +223,11 @@ func (w *Watcher) measure(ctx context.Context, fp string) {
 		Fallback:    fallback,
 		MemoryShare: w.share(),
 	}
-	if err := save(w.ConfigPath, res); err != nil {
-		logger.Warn("could not save benchmark", zap.Error(err))
+	// A fallback serves this run only, so the next start measures.
+	if !fallback {
+		if err := save(w.ConfigPath, res); err != nil {
+			logger.Warn("could not save benchmark", zap.Error(err))
+		}
 	}
 	w.finish(res)
 }

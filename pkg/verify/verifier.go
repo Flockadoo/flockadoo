@@ -171,12 +171,16 @@ func (v *Verifier) Status(model string) Status {
 	return st.status
 }
 
-// due reports whether model's answer should be refreshed now.
+// due reports whether model's answer should be refreshed now: it is missing,
+// old, or for other files than the ones there now.
 func (v *Verifier) due(model string) bool {
+	// Files that cannot be found give an empty key, as refresh records it.
+	entryID, _, stats, _ := v.currentKey(model)
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	st := v.states[model]
-	return st == nil || st.answered.IsZero() || st.lastErr != nil || time.Since(st.answered) >= v.resultTTL
+	return st == nil || st.answered.IsZero() || st.lastErr != nil || time.Since(st.answered) >= v.resultTTL ||
+		st.entryID != entryID || !fileStatsEqual(st.stats, stats)
 }
 
 // Refresh asks the server about model once. Hashing and the call run outside
