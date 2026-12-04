@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -99,6 +100,9 @@ func Apply(ctx context.Context, platformURL string, checkOnly bool, out io.Write
 	}
 	asset := assetName()
 	zipURL := assetURL(rel, asset)
+	if zipURL == "" {
+		return fmt.Errorf("refusing to download %q: it is not a release tag", rel.Latest)
+	}
 	dir, err := os.MkdirTemp("", "flockadoo-update-*")
 	if err != nil {
 		return err
@@ -165,22 +169,34 @@ func assetName() string {
 	return fmt.Sprintf("flockadoo-%s-%s.zip", runtime.GOOS, runtime.GOARCH) //nolint:forbidigo // the release asset for the platform this binary runs on (PLAT-2, item H1)
 }
 
-// assetURL is the release's file on GitHub. The server names the version, not
-// the address: the binary and its checksums would both come from there.
-func assetURL(rel Release, asset string) string {
-	tag := rel.Latest
-	if tag != "" && !strings.HasPrefix(tag, "v") {
+// A release tag is one GitHub path segment. GitHub resolves ".." and "%2e%2e"
+// in /releases/download, so a slash or an encoded dot in the version would
+// fetch another repository's zip and the checksums.txt next to it.
+var releaseTagPattern = regexp.MustCompile(`^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.]+)?(\+[0-9A-Za-z.]+)?$`)
+
+func releaseTag(latest string) (string, bool) {
+	tag := strings.TrimSpace(latest)
+	if !releaseTagPattern.MatchString(tag) {
+		return "", false
+	}
+	if !strings.HasPrefix(tag, "v") {
 		tag = "v" + tag
 	}
-	if tag == "" {
-		return "https://github.com/" + githubRepo + "/releases/latest/download/" + asset
+	return tag, true
+}
+
+// assetURL is the release's file on GitHub. The server names the version, not
+// the address. A version that is not a release tag has no address.
+func assetURL(rel Release, asset string) string {
+	tag, ok := releaseTag(rel.Latest)
+	if !ok {
+		return ""
 	}
 	return "https://github.com/" + githubRepo + "/releases/download/" + tag + "/" + asset
 }
 
 func checksumURL(rel Release) string {
-	asset := assetURL(rel, "checksums.txt")
-	return asset[:strings.LastIndex(asset, "/")+1] + "checksums.txt"
+	return assetURL(rel, "checksums.txt")
 }
 
 // downloadClient bounds a release download; the binary is tens of megabytes.
