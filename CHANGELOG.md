@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.50.0] - 2026-12-05
+
+Security fixes from an audit of the client and the scans that followed it, and two behaviour changes.
+
+- **Behaviour change:** there is no Intel Mac (darwin-amd64) build from this release. Intel Macs were already unsupported.
+- **Behaviour change:** the Docker container no longer runs the installer at every start, so a pinned image keeps its binary. It writes a config only when there is none, so changed environment variables do not apply to a config the container already has.
+- `flockadoo update` downloads only from GitHub releases, takes only a plain release version (`X.Y.Z`) from the server, never installs a release older than the running client, and unzips only the expected binary. `flockadoo update --config x` finds the running client on that config's port.
+- install.sh, windows-install.ps1 and the Docker image stop when the checksums cannot be fetched or do not match.
+- The engine serve command that setup prints is quoted, so pasting it runs nothing hidden in a model id, flag or environment value. A flock's revision must be a full 40-character commit.
+- A flock takes its engine address only from the Winglink network (198.18.0.0/15), and the client follows no redirect from an engine.
+- Capability reports and Team Flock calls send the client version, so a server with a minimum version no longer refuses the newest client with 426. A flock worker refused with 426 slows its health reports like every other machine.
+- An interrupted benchmark, or the fallback after a failed one, is no longer saved and reused at every start.
+- Changed or late-arriving weights are rechecked at the next tick instead of after up to 10 minutes of 503.
+- A vLLM Metal reinstall downloads the installer before it removes the old engine, and a failed download is a failure.
+- The config is saved by replacing it with a private (0600) file.
+- engine.log is rotated to engine.log.1 at an engine start once it is over 50 MB.
+- GET routes on the local listener also answer HEAD.
+
 ## [0.49.3] - 2026-12-01
 
 - When the engine is down, the Session Status row now shows "engine down" in red, on the console and on the local dashboard. It was green.
