@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.50.1] - 2026-12-05
+
+- Winglink v0.0.7: security and connectivity fixes from upstream Tailscale, built with Go 1.27.4. Winglink no longer includes Tailscale SSH, Serve, the web client or ACME; Flockadoo never used them.
+
 ## [0.50.0] - 2026-12-05
 
 Security fixes from an audit of the client and the scans that followed it, and two behaviour changes.
