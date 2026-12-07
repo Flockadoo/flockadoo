@@ -1,15 +1,15 @@
 {
-  "version": "v0.0.7",
-  "commit": "53e43602b330e1ce7d28234896a5d2a1cb2970cf",
+  "version": "v0.0.8",
+  "commit": "35a022e6fab25ccaedfbf04c3427928732726c1a",
   "sha256": {
-    "winglink-darwin-amd64": "87d4c716f37068327438b166eb558c9efbe6adb5d110ad3a711b0f2b17bd35bb",
-    "winglink-darwin-arm64": "f93cccc6a74cf69a87980241662dc8203977842551357c2475ad98fe484f1c66",
-    "winglink-linux-amd64": "85756a404450eed7bdfd05f67973e37561102ecf6a26e2d8d157d7901e3b96d2",
-    "winglink-linux-arm64": "b29a59fd0c482746ad13c58db43e8e266f6780b6a6ccf5ba38505e157a1535a6",
-    "winglink-windows-amd64.zip": "7dea150fa854778c2e7ac4dcdf9fa0755ed0055778efb268f2028b141c5c82bd",
-    "winglinkd-darwin-amd64": "87d4c716f37068327438b166eb558c9efbe6adb5d110ad3a711b0f2b17bd35bb",
-    "winglinkd-darwin-arm64": "f93cccc6a74cf69a87980241662dc8203977842551357c2475ad98fe484f1c66",
-    "winglinkd-linux-amd64": "85756a404450eed7bdfd05f67973e37561102ecf6a26e2d8d157d7901e3b96d2",
-    "winglinkd-linux-arm64": "b29a59fd0c482746ad13c58db43e8e266f6780b6a6ccf5ba38505e157a1535a6"
+    "winglink-darwin-amd64": "4f9b73a648f24be9d719e91093e9ee92d1abaebe164a7c2845c930a8e66ee72c",
+    "winglink-darwin-arm64": "ebe81a8e4cadfa4569942ff4bc85a0e55cbb05480f80dd7e52d36cb20dcae6c8",
+    "winglink-linux-amd64": "d0ec3c13fadc24e7b7491fa5e46d3eeb525077b14b9dbd1bb984c3d6d001cea7",
+    "winglink-linux-arm64": "88a223050b2860ba81ad52bf36f5c424558ae8660a74c90f8fdb7b09677165f1",
+    "winglink-windows-amd64.zip": "4d2c95690ed862a5551d0374eb00d630248d7b4cd8c2932b6bbbbf55c25624a9",
+    "winglinkd-darwin-amd64": "4f9b73a648f24be9d719e91093e9ee92d1abaebe164a7c2845c930a8e66ee72c",
+    "winglinkd-darwin-arm64": "ebe81a8e4cadfa4569942ff4bc85a0e55cbb05480f80dd7e52d36cb20dcae6c8",
+    "winglinkd-linux-amd64": "d0ec3c13fadc24e7b7491fa5e46d3eeb525077b14b9dbd1bb984c3d6d001cea7",
+    "winglinkd-linux-arm64": "88a223050b2860ba81ad52bf36f5c424558ae8660a74c90f8fdb7b09677165f1"
   }
 }
