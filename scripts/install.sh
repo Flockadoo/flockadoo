@@ -100,7 +100,9 @@ install_binary() {
     # Set GitHub repository and latest release info
     GITHUB_REPO="flockadoo/flockadoo"
     BINARY_NAME="flockadoo-${OS_TYPE}-${ARCH_TYPE}"
-    DOWNLOAD_URL="https://github.com/${GITHUB_REPO}/releases/latest/download/${BINARY_NAME}.zip"
+    # tar.gz, not zip: tar is on every Linux and macOS, unzip is not.
+    ARCHIVE="${BINARY_NAME}.tar.gz"
+    DOWNLOAD_URL="https://github.com/${GITHUB_REPO}/releases/latest/download/${ARCHIVE}"
     
     # Create temp directory
     TEMP_DIR=$(mktemp -d)
@@ -109,22 +111,22 @@ install_binary() {
     echo -e "${BLUE}Downloading from: ${DOWNLOAD_URL}${NC}"
     
     # Use a more user-friendly progress display
-    if curl -#Lo "${BINARY_NAME}.zip" "$DOWNLOAD_URL"; then
+    if curl -#Lo "${ARCHIVE}" "$DOWNLOAD_URL"; then
         echo -e "${GREEN}Download complete!${NC}"
         SUMS_URL="https://github.com/${GITHUB_REPO}/releases/latest/download/checksums.txt"
         if curl -fsSL -o checksums.txt "$SUMS_URL"; then
-            expected=$(awk -v f="${BINARY_NAME}.zip" '$2 == f { print $1; exit }' checksums.txt)
+            expected=$(awk -v f="${ARCHIVE}" '$2 == f { print $1; exit }' checksums.txt)
             if [ -z "$expected" ]; then
-                echo -e "${RED}checksums.txt has no entry for ${BINARY_NAME}.zip${NC}"
+                echo -e "${RED}checksums.txt has no entry for ${ARCHIVE}${NC}"
                 exit 1
             fi
             if command -v sha256sum >/dev/null 2>&1; then
-                actual=$(sha256sum "${BINARY_NAME}.zip" | awk '{print $1}')
+                actual=$(sha256sum "${ARCHIVE}" | awk '{print $1}')
             else
-                actual=$(shasum -a 256 "${BINARY_NAME}.zip" | awk '{print $1}')
+                actual=$(shasum -a 256 "${ARCHIVE}" | awk '{print $1}')
             fi
             if [ "$actual" != "$expected" ]; then
-                echo -e "${RED}Checksum mismatch for ${BINARY_NAME}.zip${NC}"
+                echo -e "${RED}Checksum mismatch for ${ARCHIVE}${NC}"
                 exit 1
             fi
             echo -e "${GREEN}Checksum verified.${NC}"
@@ -134,7 +136,7 @@ install_binary() {
         fi
         # Extract binary
         echo -e "${BLUE}Extracting binary...${NC}"
-        unzip -q -o "${BINARY_NAME}.zip"
+        tar -xzf "${ARCHIVE}"
         
         # Move binary to /usr/local/bin
         sudo mv $BINARY_NAME /usr/local/bin/flockadoo
