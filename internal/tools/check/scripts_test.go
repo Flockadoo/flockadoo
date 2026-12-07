@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -95,6 +97,56 @@ esac`,
 	out, err := run(nil, filepath.Join(repoRoot, "scripts", "install.sh"))
 	if err == nil || strings.Contains(calls(), "sudo") {
 		t.Fatalf("err = %v, calls:\n%s\noutput:\n%s", err, calls(), out)
+	}
+}
+
+// Minimal Ubuntu images have no unzip, so the installer unpacks the tar.gz
+// with tar, which every Linux and macOS has.
+func TestTheInstallerUsesTheTarGzNotUnzip(t *testing.T) {
+	src := t.TempDir()
+	if err := os.WriteFile(filepath.Join(src, "flockadoo-linux-amd64"), []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	tgz := filepath.Join(src, "flockadoo-linux-amd64.tar.gz")
+	if out, err := exec.CommandContext(t.Context(), "tar", "-czf", tgz, "-C", src, "flockadoo-linux-amd64").CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	raw, err := os.ReadFile(tgz)
+	if err != nil {
+		t.Fatal(err)
+	}
+	good := fmt.Sprintf("%x", sha256.Sum256(raw))
+	for name, sum := range map[string]string{"matching checksum": good, "wrong checksum": strings.Repeat("0", 64)} {
+		t.Run(name, func(t *testing.T) {
+			sums := filepath.Join(t.TempDir(), "checksums.txt")
+			if err := os.WriteFile(sums, []byte(sum+"  flockadoo-linux-amd64.tar.gz\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, run, calls := scriptWorld(t, map[string]string{
+				"uname": `if [ "$1" = "-s" ]; then echo Linux; else echo x86_64; fi`,
+				"curl": `case "$*" in
+  *checksums.txt*) cp "` + sums + `" "$3" ;;
+  *flockadoo-linux-amd64.tar.gz*) cp "` + tgz + `" "$2" ;;
+  *) exit 22 ;;
+esac`,
+				// sudo mv only succeeds when tar unpacked the binary.
+				"sudo":      `if [ "$1" = mv ]; then [ -x "$2" ] || exit 9; fi`,
+				"unzip":     "exit 127",
+				"flockadoo": "",
+			})
+			out, err := run([]string{"FLOCKADOO_SKIP_SETUP=1", "PROVIDER_API_KEY=k"}, filepath.Join(repoRoot, "scripts", "install.sh"))
+			got := calls()
+			if strings.Contains(got, "unzip") {
+				t.Errorf("the installer called unzip:\n%s", got)
+			}
+			installed := strings.Contains(got, "sudo mv flockadoo-linux-amd64 /usr/local/bin/flockadoo")
+			if sum == good && (err != nil || !installed) {
+				t.Errorf("err = %v, output:\n%s\ncalls:\n%s", err, out, got)
+			}
+			if sum != good && (err == nil || installed) {
+				t.Errorf("a mismatched download was installed: err = %v, calls:\n%s", err, got)
+			}
+		})
 	}
 }
 
