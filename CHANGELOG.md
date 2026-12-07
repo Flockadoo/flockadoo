@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.50.3] - 2026-12-07
+
+- Releases also include `flockadoo-<os>-<arch>.tar.gz` for Linux and macOS, listed in `checksums.txt`, so the installer can stop needing `unzip`, which minimal Linux images lack. The zips stay.
+
 ## [0.50.2] - 2026-12-07
 
 - Winglink v0.0.8: Winglink no longer contacts any Tailscale server. Earlier builds uploaded the Winglink daemon's log to Tailscale's log service and could fall back to Tailscale's relays for DNS; the release is now built without log upload, flow logs, self-update and captive-portal probes. Local logs are unchanged.
