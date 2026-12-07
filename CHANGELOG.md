@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.50.2] - 2026-12-07
+
+- Winglink v0.0.8: Winglink no longer contacts any Tailscale server. Earlier builds uploaded the Winglink daemon's log to Tailscale's log service and could fall back to Tailscale's relays for DNS; the release is now built without log upload, flow logs, self-update and captive-portal probes. Local logs are unchanged.
+
 ## [0.50.1] - 2026-12-05
 
 - Winglink v0.0.7: security and connectivity fixes from upstream Tailscale, built with Go 1.27.4. Winglink no longer includes Tailscale SSH, Serve, the web client or ACME; Flockadoo never used them.
