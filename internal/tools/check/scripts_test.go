@@ -114,6 +114,30 @@ func TestEveryInstallerChecksTheDownload(t *testing.T) {
 	}
 }
 
+// install.sh needs only tar, which every Linux and macOS has; minimal Ubuntu
+// images have no unzip. The zips stay: installed updaters and Windows use them.
+func TestTheReleasePublishesATarGzForEachUnixPlatform(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", "release.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	yml := string(raw)
+	for _, p := range []string{"linux-amd64", "linux-arm64", "darwin-arm64"} {
+		for _, want := range []string{
+			"tar -czf flockadoo-" + p + ".tar.gz flockadoo-" + p + "\n", // built
+			"build/flockadoo-" + p + ".tar.gz\n",                        // published
+			"build/flockadoo-" + p + ".zip\n",                           // still published
+		} {
+			if !strings.Contains(yml, want) {
+				t.Errorf("release.yml lacks %q", want)
+			}
+		}
+	}
+	if !strings.Contains(yml, "sha256sum *.zip flockadoo-*.tar.gz > checksums.txt") {
+		t.Error("checksums.txt does not cover the tar.gz files")
+	}
+}
+
 // Intel Macs are not supported (README), so none is released or installed.
 func TestIntelMacsAreRefusedAndNotReleased(t *testing.T) {
 	_, run, calls := scriptWorld(t, map[string]string{

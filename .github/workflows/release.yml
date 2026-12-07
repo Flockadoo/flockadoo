@@ -39,6 +39,9 @@ jobs:
           zip -r flockadoo-linux-amd64.zip flockadoo-linux-amd64
           zip -r flockadoo-linux-arm64.zip flockadoo-linux-arm64
           zip -r flockadoo-windows-amd64.zip flockadoo-windows-amd64.exe
+          # install.sh unpacks these with tar; minimal Linux images have no unzip.
+          tar -czf flockadoo-linux-amd64.tar.gz flockadoo-linux-amd64
+          tar -czf flockadoo-linux-arm64.tar.gz flockadoo-linux-arm64
           cd ..
           tar -czf build/contract-${VERSION}.tar.gz -C pkg/contract testdata
 
@@ -47,6 +50,7 @@ jobs:
           name: dist-linux-windows
           path: |
             build/*.zip
+            build/flockadoo-*.tar.gz
             build/contract-*.tar.gz
 
   build-macos:
@@ -81,11 +85,14 @@ jobs:
 
           cd build
           zip -r flockadoo-darwin-arm64.zip flockadoo-darwin-arm64
+          tar -czf flockadoo-darwin-arm64.tar.gz flockadoo-darwin-arm64
 
       - uses: actions/upload-artifact@v4
         with:
           name: dist-macos
-          path: build/*.zip
+          path: |
+            build/*.zip
+            build/*.tar.gz
 
   release:
     name: Create Release
@@ -102,7 +109,7 @@ jobs:
           merge-multiple: true
 
       - name: Checksums
-        run: cd build && sha256sum *.zip > checksums.txt
+        run: cd build && sha256sum *.zip flockadoo-*.tar.gz > checksums.txt
 
       - name: Create Release
         id: create_release
@@ -113,6 +120,9 @@ jobs:
             build/flockadoo-linux-arm64.zip
             build/flockadoo-darwin-arm64.zip
             build/flockadoo-windows-amd64.zip
+            build/flockadoo-linux-amd64.tar.gz
+            build/flockadoo-linux-arm64.tar.gz
+            build/flockadoo-darwin-arm64.tar.gz
             build/checksums.txt
             build/contract-*.tar.gz
           draft: false
