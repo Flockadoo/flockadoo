@@ -401,7 +401,12 @@ func main() {
 	drainCancel()
 
 	logger.Info("Shutting down gracefully...")
-	cancel()
+	cancel() // stops the report loop first, so no green report follows the red one
+	redCtx, redCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	if err := healthReporter.ReportStopping(redCtx); err != nil {
+		logger.Warn("Could not tell the server this worker is stopping; it turns red when its reports stop", zap.Error(err))
+	}
+	redCancel()
 	stopCtx, stopCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer stopCancel()
 	if err := srv.Stop(stopCtx); err != nil {

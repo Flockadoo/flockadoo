@@ -24,7 +24,7 @@ func TestAWorkersRefusedReportIsAnUpgradeRequired(t *testing.T) {
 	cfg.Provider.URL = srv.URL
 	cfg.Provider.NodeToken = "node-token"
 	r := NewReporter(cfg, nil, stubLLM{})
-	err := r.sendNodeHealth(context.Background(), "green", nil)
+	err := r.sendNodeHealth(context.Background(), "green", nil, "")
 	if !nodeapi.IsUpgradeRequired(err) {
 		t.Fatalf("err = %v, want upgrade required", err)
 	}

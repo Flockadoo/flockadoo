@@ -124,7 +124,7 @@ func (r *Reporter) SendHealthReport(ctx context.Context) error {
 		if engine.WorkerAlive(kind, r.config.Provider.EngineArgs) {
 			status = "green"
 		}
-		return r.sendNodeHealth(ctx, status, r.gpuInfo(ctx))
+		return r.sendNodeHealth(ctx, status, r.gpuInfo(ctx), installedEngineVersion(ctx, r))
 	}
 
 	if r.verifier != nil {
@@ -197,7 +197,18 @@ func (r *Reporter) SendHealthReport(ctx context.Context) error {
 	return nil
 }
 
-func (r *Reporter) sendNodeHealth(ctx context.Context, status string, gpuInfo *gpu.GPUInfo) error {
+// ReportStopping tells the server a flock worker is going down, so its flock
+// turns red now instead of when its reports stop arriving. A solo flock or a
+// head sends nothing: its tunnel closing already does that.
+func (r *Reporter) ReportStopping(ctx context.Context) error {
+	if r.config.Provider.FlockRole != "worker" {
+		return nil
+	}
+	// No engine version: asking the binary can take seconds, and the process is exiting.
+	return r.sendNodeHealth(ctx, "red", nil, "")
+}
+
+func (r *Reporter) sendNodeHealth(ctx context.Context, status string, gpuInfo *gpu.GPUInfo, engineVersion string) error {
 	token := r.config.Provider.NodeToken
 	if token == "" {
 		return fmt.Errorf("worker node token is not set")
@@ -206,7 +217,7 @@ func (r *Reporter) sendNodeHealth(ctx context.Context, status string, gpuInfo *g
 		Status        string       `json:"status"`
 		GPU           *gpu.GPUInfo `json:"gpu,omitempty"`
 		EngineVersion string       `json:"engine_version,omitempty"`
-	}{Status: status, GPU: gpuInfo, EngineVersion: installedEngineVersion(ctx, r)})
+	}{Status: status, GPU: gpuInfo, EngineVersion: engineVersion})
 	url := fmt.Sprintf("%s/api/provider/network/node/health", r.config.Provider.URL)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
