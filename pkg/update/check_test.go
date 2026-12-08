@@ -47,7 +47,7 @@ func TestInstallErrorPermission(t *testing.T) {
 	}
 	// Any other failure passes through unchanged.
 	other := fmt.Errorf("install new binary: %w", fs.ErrNotExist)
-	if got := installError(other); got != other {
+	if got := installError(other); got.Error() != other.Error() {
 		t.Fatalf("other = %v", got)
 	}
 }

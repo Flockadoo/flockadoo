@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -489,6 +490,7 @@ func runUpdate(args []string) error {
 	path := *configPath
 	if path == "" {
 		path, _ = resolveConfigPath()
+		path = updateConfigPath(path, os.Getenv("SUDO_USER"), lookupHome)
 	}
 	if path != "" {
 		if cfg, err := config.Load(path); err == nil {
@@ -566,9 +568,31 @@ func checkClientVersion(platformURL string) {
 	fmt.Println(msg)
 }
 
-// updateConfigPath is the config `flockadoo update` reads.
+// updateConfigPath is the config `flockadoo update` reads. Under sudo, HOME is
+// root's, which usually has no config, and the update would ask the default
+// server instead of the operator's; the user who ran sudo has the right one.
+// Only update does this: it reads the config and never writes it.
 func updateConfigPath(own, sudoUser string, lookupHome func(string) (string, error)) string {
-	return own
+	if _, err := os.Stat(own); err == nil || sudoUser == "" {
+		return own
+	}
+	home, err := lookupHome(sudoUser)
+	if err != nil {
+		return own
+	}
+	theirs := filepath.Join(home, ".config", "flockadoo", "config.yaml")
+	if _, err := os.Stat(theirs); err != nil {
+		return own
+	}
+	return theirs
+}
+
+func lookupHome(name string) (string, error) {
+	u, err := user.Lookup(name)
+	if err != nil {
+		return "", err
+	}
+	return u.HomeDir, nil
 }
 
 func resolveConfigPath() (string, error) {
