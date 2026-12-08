@@ -199,3 +199,19 @@ func TestFlockLeaveWinglinkStopFails(t *testing.T) {
 		t.Fatalf("output does not pass on how to stop Winglink:\n%s", out.String())
 	}
 }
+
+// The usage shows --config after leave; it must work before it too.
+func TestFlockArgsConfigEitherSide(t *testing.T) {
+	for _, args := range [][]string{
+		{"leave", "--config", "/x/config.yaml"},
+		{"--config", "/x/config.yaml", "leave"},
+	} {
+		path, command, err := flockArgs(args, &bytes.Buffer{})
+		if err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		if path != "/x/config.yaml" || len(command) != 1 || command[0] != "leave" {
+			t.Fatalf("%v: path=%q command=%v", args, path, command)
+		}
+	}
+}

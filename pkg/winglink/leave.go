@@ -48,3 +48,8 @@ func Stop(ctx context.Context) error {
 	}
 	return nil
 }
+
+// daemonGone reads pgrep's result: exit 1 means no winglinkd.
+func daemonGone(pgrepErr error) (bool, error) {
+	return pgrepErr != nil, nil
+}

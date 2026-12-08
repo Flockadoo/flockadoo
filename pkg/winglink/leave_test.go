@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
 	"testing"
 )
 
@@ -41,5 +42,23 @@ func TestLeaveReportsServerRefusal(t *testing.T) {
 	t.Cleanup(srv.Close)
 	if err := Leave(context.Background(), srv.URL, "old"); err == nil {
 		t.Fatal("Leave = nil on a 401")
+	}
+}
+
+// Only pgrep's "no match" (exit 1) means winglinkd is gone. A pgrep that
+// cannot run says nothing about the daemon.
+func TestDaemonGone(t *testing.T) {
+	ctx := context.Background()
+	if gone, err := daemonGone(nil); gone || err != nil {
+		t.Fatalf("pgrep found it: gone=%v err=%v", gone, err)
+	}
+	if gone, err := daemonGone(exec.CommandContext(ctx, "sh", "-c", "exit 1").Run()); !gone || err != nil {
+		t.Fatalf("exit 1: gone=%v err=%v", gone, err)
+	}
+	if gone, err := daemonGone(exec.CommandContext(ctx, "sh", "-c", "exit 3").Run()); gone || err == nil {
+		t.Fatalf("exit 3: gone=%v err=%v", gone, err)
+	}
+	if gone, err := daemonGone(exec.CommandContext(ctx, "flockadoo-no-such-pgrep").Run()); gone || err == nil {
+		t.Fatalf("missing pgrep: gone=%v err=%v", gone, err)
 	}
 }

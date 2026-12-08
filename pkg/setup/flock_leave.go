@@ -24,17 +24,13 @@ Commands:
 
 // RunFlock runs `flockadoo flock` with the client's config file.
 func RunFlock(ctx context.Context, args []string, s Streams) error {
-	fs := flag.NewFlagSet("flock", flag.ContinueOnError)
-	fs.SetOutput(s.Err)
-	configPath := fs.String("config", "", "Path to configuration file")
-	fs.Usage = func() { _, _ = fmt.Fprint(s.Err, flockUsage) }
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return nil
-		}
+	path, command, err := flockArgs(args, s.Err)
+	if errors.Is(err, flag.ErrHelp) {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
-	path := *configPath
 	if path == "" {
 		p, err := config.DefaultPath()
 		if err != nil {
@@ -46,13 +42,25 @@ func RunFlock(ctx context.Context, args []string, s Streams) error {
 	if err != nil {
 		return err
 	}
-	return runFlock(ctx, fs.Args(), flockDeps{
+	return runFlock(ctx, command, flockDeps{
 		Config:       cfg,
 		Leave:        winglink.Leave,
 		StopWinglink: winglink.Stop,
 		Save:         func(cfg *config.Config) error { return config.Save(path, cfg) },
 		Out:          s.Out,
 	})
+}
+
+// flockArgs returns --config and the command words.
+func flockArgs(args []string, errOut io.Writer) (configPath string, command []string, err error) {
+	fs := flag.NewFlagSet("flock", flag.ContinueOnError)
+	fs.SetOutput(errOut)
+	fs.StringVar(&configPath, "config", "", "Path to configuration file")
+	fs.Usage = func() { _, _ = fmt.Fprint(errOut, flockUsage) }
+	if err := fs.Parse(args); err != nil {
+		return "", nil, err
+	}
+	return configPath, fs.Args(), nil
 }
 
 // flockDeps is what `flockadoo flock` needs. Tests replace each part.
