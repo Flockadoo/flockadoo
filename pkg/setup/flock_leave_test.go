@@ -25,6 +25,8 @@ func workerConfig() *config.Config {
 	cfg.Provider.NodeToken = "node-tok"
 	cfg.Provider.EngineArgs = []string{"--headless"}
 	cfg.Provider.EngineEnv = []string{"VLLM_HOST_IP=100.64.0.2"}
+	cfg.Provider.LLMURL = "http://100.64.0.2:8000"
+	cfg.Provider.HFRevision = "0123456789abcdef0123456789abcdef01234567"
 	return cfg
 }
 
@@ -61,6 +63,10 @@ func TestFlockLeaveTellsServerClearsConfigStopsWinglink(t *testing.T) {
 	if p.Provider.APIKey != "" {
 		t.Fatalf("spent join code kept as the API key: %q", p.Provider.APIKey)
 	}
+	// The flock wrote these: the engine on its Winglink address and the master's pinned commit.
+	if p.Provider.LLMURL != "http://127.0.0.1:8000" || p.Provider.HFRevision != "" {
+		t.Fatalf("flock engine settings kept: llm_url=%q hf_revision=%q", p.Provider.LLMURL, p.Provider.HFRevision)
+	}
 	if !rec.stopped {
 		t.Fatal("Winglink not stopped")
 	}
@@ -87,6 +93,9 @@ func TestFlockLeaveServerErrorChangesNothing(t *testing.T) {
 	}
 	if cfg.Provider.NodeToken != "node-tok" || cfg.Provider.FlockRole != "worker" {
 		t.Fatal("config changed in memory")
+	}
+	if strings.Contains(err.Error(), "node-tok") || strings.Contains(err.Error(), "join-abc") {
+		t.Fatalf("error shows a credential (I12): %v", err)
 	}
 }
 
@@ -139,5 +148,54 @@ func TestFlockUnknownCommand(t *testing.T) {
 	err := runFlock(context.Background(), []string{"quit"}, leaveDeps(workerConfig(), &leaveRecorder{}, nil, &out))
 	if err == nil || !strings.Contains(err.Error(), "leave") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// A provider key (not a join code) is the owner's own and stays.
+func TestFlockLeaveKeepsProviderKey(t *testing.T) {
+	rec := &leaveRecorder{}
+	var out bytes.Buffer
+	cfg := workerConfig()
+	cfg.Provider.APIKey = "sk-mine"
+	if err := runFlock(context.Background(), []string{"leave"}, leaveDeps(cfg, rec, nil, &out)); err != nil {
+		t.Fatal(err)
+	}
+	if rec.saved.Provider.APIKey != "sk-mine" {
+		t.Fatalf("API key = %q", rec.saved.Provider.APIKey)
+	}
+}
+
+// The server has let go but the config could not be written: say so, and
+// leave Winglink alone so the machine matches what the config still says.
+func TestFlockLeaveSaveFails(t *testing.T) {
+	rec := &leaveRecorder{}
+	var out bytes.Buffer
+	d := leaveDeps(workerConfig(), rec, nil, &out)
+	d.Save = func(*config.Config) error { return errors.New("disk full") }
+	if err := runFlock(context.Background(), []string{"leave"}, d); err == nil {
+		t.Fatal("leave = nil when the config was not saved")
+	}
+	if rec.stopped {
+		t.Fatal("Winglink stopped although the config was not saved")
+	}
+}
+
+// The machine has left; only Winglink failed to stop. Leave succeeds and
+// says what to run by hand.
+func TestFlockLeaveWinglinkStopFails(t *testing.T) {
+	rec := &leaveRecorder{}
+	var out bytes.Buffer
+	d := leaveDeps(workerConfig(), rec, nil, &out)
+	d.StopWinglink = func(context.Context) error {
+		return errors.New("winglinkd is still running; stop it with: sudo pkill -f /x/winglinkd")
+	}
+	if err := runFlock(context.Background(), []string{"leave"}, d); err != nil {
+		t.Fatal(err)
+	}
+	if rec.saved == nil {
+		t.Fatal("config not saved")
+	}
+	if !strings.Contains(out.String(), "sudo pkill -f /x/winglinkd") {
+		t.Fatalf("output does not pass on how to stop Winglink:\n%s", out.String())
 	}
 }
