@@ -169,6 +169,10 @@ func TestTheFlockCommandShownCarriesTheShare(t *testing.T) {
 			if want := share > 0; has != want {
 				t.Errorf("%s, share %.2f: command carries the share = %v, want %v\n%s", cfg.Provider.FlockRole, share, has, want, out.String())
 			}
+			// The client starts nothing here, so the note does not say "at start".
+			if share > 0 && (!strings.Contains(out.String(), "vLLM memory share: 0.81 of 121.86 GiB, chosen now (105.25 GiB is free).") || strings.Contains(out.String(), "chosen at start")) {
+				t.Errorf("%s: note does not say the share was chosen now:\n%s", cfg.Provider.FlockRole, out.String())
+			}
 		}
 	}
 }
