@@ -123,6 +123,7 @@ func TestExecuteMasterUsesFlockModel(t *testing.T) {
 
 func TestExecuteWorkerInstallsAndConfirms(t *testing.T) {
 	singlePlan(t)
+	useShare(t, ShareChoice{Share: 0.81})
 	flockPlan = func(*config.Config) (flockSettings, error) {
 		return flockSettings{
 			Role: "worker", Name: "flockadoo-flock1",
@@ -169,6 +170,9 @@ func TestExecuteWorkerInstallsAndConfirms(t *testing.T) {
 	}
 	if !strings.Contains(text, "Run this after the master is up") || !strings.Contains(text, docsFlockWorker) {
 		t.Fatalf("did not print the worker command:\n%s", text)
+	}
+	if !strings.Contains(text, "--gpu-memory-utilization 0.81") {
+		t.Fatalf("the worker command does not carry the memory share:\n%s", text)
 	}
 	cfg, err := config.Load(cfgPath)
 	if err != nil {

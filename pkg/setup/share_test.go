@@ -15,8 +15,10 @@ import (
 // Engine start memory plan, item E2. On unified memory vLLM (CUDA) starts with
 // a memory share that fits the memory free at that moment, read right before
 // each start (decision D1). Dedicated GPUs, vLLM Metal (until R shows it
-// honours the flag), llama.cpp and flocks get no share, as before. A share
-// the operator wrote into the engine command is kept and reported.
+// honours the flag) and llama.cpp get no share, as before. A share the
+// operator wrote into the engine command is kept and reported. Flock members
+// get one too: without it vLLM asks for 0.92 of a GB10 and refuses to start
+// when anything else holds memory (peipei, 2026-12-08).
 
 // peipei, 2026-11-24: 121.86 GiB total, 105.25 GiB free.
 const (
@@ -64,13 +66,11 @@ func TestTheOperatorsOwnShareIsKept(t *testing.T) {
 	}
 }
 
-// Negative: everything that is not vLLM (CUDA) on unified memory on a Solo
-// machine starts as before, with no share.
+// Negative: everything that is not vLLM (CUDA) on unified memory starts as
+// before, with no share.
 func TestOtherStartsGetNoShare(t *testing.T) {
 	dedicated := &compat.Hardware{ProductName: "NVIDIA GeForce RTX 4090", GPUCount: 1, MemoryKind: compat.MemoryVRAM, MemoryTotalBytes: 24 << 30, MemoryFreeBytes: 20 << 30}
 	apple := &compat.Hardware{ProductName: "Apple M4", GPUCount: 1, MemoryKind: compat.MemoryUnified, UnifiedMemory: true, MemoryTotalBytes: 16 << 30, MemoryFreeBytes: 12 << 30}
-	master := soloVLLM()
-	master.Provider.FlockRole = "master"
 	for name, tc := range map[string]struct {
 		cfg  *config.Config
 		kind engine.Kind
@@ -79,7 +79,6 @@ func TestOtherStartsGetNoShare(t *testing.T) {
 		"dedicated GPU":     {soloVLLM(), engine.KindVLLM, dedicated},
 		"vLLM Metal":        {soloVLLM(), engine.KindVLLMMetal, apple},
 		"llama.cpp":         {soloVLLM(), engine.KindLlamaCpp, gb10()},
-		"flock master":      {master, engine.KindVLLM, gb10()},
 		"no hardware":       {soloVLLM(), engine.KindVLLM, nil},
 		"free not readable": {soloVLLM(), engine.KindVLLM, &compat.Hardware{GPUCount: 1, MemoryKind: compat.MemoryUnified, UnifiedMemory: true, MemoryTotalBytes: peipeiTotal}},
 	} {
@@ -140,5 +139,49 @@ func TestTheWizardWithoutAShareStartsTheCommandAsBuilt(t *testing.T) {
 	_ = maybeStart(engine.KindVLLM, vllmSpec, startConfig(t), Options{Yes: true}, true, Streams{Out: &out, Err: &out}, nil)
 	if !slices.Equal(started.Args, vllmSpec.Args) {
 		t.Errorf("started %v, want %v", started.Args, vllmSpec.Args)
+	}
+}
+
+// peipei, 2026-12-08: a flock worker failed with "Free memory on device cuda:0
+// (99.46/121.86 GiB) on startup is less than desired GPU memory utilization
+// (0.92, 112.11 GiB)". Flock members get the share a Solo machine gets.
+func TestFlockMembersGetAShareThatFits(t *testing.T) {
+	for _, role := range []string{"master", "worker"} {
+		cfg := soloVLLM()
+		cfg.Provider.FlockRole = role
+		got := shareChoiceFor(cfg, engine.KindVLLM, serveArgs, gb10())
+		if got.Share != 0.81 {
+			t.Errorf("%s: shareChoiceFor = %+v, want 0.81", role, got)
+		}
+	}
+}
+
+func flockConfig(role string, args ...string) *config.Config {
+	cfg := soloVLLM()
+	cfg.Provider.Model = "Qwen/Qwen3-0.6B"
+	cfg.Provider.FlockRole = role
+	cfg.Provider.LLMURL = "http://127.0.0.1:1"
+	cfg.Provider.EngineArgs = args
+	return cfg
+}
+
+// The operator starts a flock's engine from the command the client prints,
+// so that command carries the share.
+func TestTheFlockCommandShownCarriesTheShare(t *testing.T) {
+	stubFlockRefresh(t)
+	worker := flockConfig("worker", "serve", "Qwen/Qwen3-0.6B", "--headless", "--master-addr", "198.18.0.2")
+	master := flockConfig("master", "serve", "Qwen/Qwen3-0.6B", "--nnodes", "2", "--node-rank", "0", "--master-addr", "127.0.0.1", "--master-port", "1")
+	for _, share := range []float64{0.81, 0} {
+		useShare(t, ShareChoice{Share: share, TotalBytes: peipeiTotal, FreeBytes: peipeiFree})
+		for _, cfg := range []*config.Config{worker, master} {
+			var out strings.Builder
+			if err := ensureOnStart(context.Background(), cfg, Streams{In: strings.NewReader(""), Out: &out}, true); err != nil {
+				t.Fatal(err)
+			}
+			has := strings.Contains(out.String(), "--gpu-memory-utilization 0.81")
+			if want := share > 0; has != want {
+				t.Errorf("%s, share %.2f: command carries the share = %v, want %v\n%s", cfg.Provider.FlockRole, share, has, want, out.String())
+			}
+		}
 	}
 }
