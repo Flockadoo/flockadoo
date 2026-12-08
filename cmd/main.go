@@ -566,6 +566,11 @@ func checkClientVersion(platformURL string) {
 	fmt.Println(msg)
 }
 
+// updateConfigPath is the config `flockadoo update` reads.
+func updateConfigPath(own, sudoUser string, lookupHome func(string) (string, error)) string {
+	return own
+}
+
 func resolveConfigPath() (string, error) {
 	homeDir, err := os.UserHomeDir()
 	if err != nil {

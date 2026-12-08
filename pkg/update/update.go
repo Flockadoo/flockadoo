@@ -298,6 +298,14 @@ func unzipBinary(zipPath, dir string) (string, error) {
 	return "", fmt.Errorf("zip did not contain %s", want)
 }
 
+// checkTimeout bounds asking the server for the newest release.
+var checkTimeout = 30 * time.Second
+
+// installError says what to do when the new binary cannot be put in place.
+func installError(err error) error {
+	return err
+}
+
 func replaceExecutable(newPath string) error {
 	exe, err := os.Executable()
 	if err != nil {
