@@ -1,8 +1,44 @@
 package winglink
 
-import "context"
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"os/exec"
+	"path/filepath"
+)
 
-// Leave tells the server this worker leaves its flock.
+// Leave tells the server this worker leaves its flock. The server marks the
+// node left and expires its Winglink node.
 func Leave(ctx context.Context, base, token string) error {
+	return doJSON(ctx, base, http.MethodPost, "/api/provider/network/node/leave", token, nil, nil)
+}
+
+// Stop logs this machine out of Winglink and stops winglinkd. A machine
+// without Winglink has nothing to stop.
+func Stop(ctx context.Context) error {
+	cli, err := trustedCLI()
+	if err != nil {
+		return nil //nolint:nilerr // no root-owned winglink installed: nothing to stop
+	}
+	if err := ensureSudo(ctx); err != nil {
+		return err
+	}
+	clearAuthKey()
+	// A daemon that is already down cannot log out; stopping it still runs.
+	if logout, err := commandAsRoot(ctx, cli, "logout"); err == nil {
+		_ = logout.Run()
+	}
+	daemon := filepath.Join(filepath.Dir(cli), "winglinkd")
+	bin, argv := rootArgv(euid(), "pkill", "-x", "-f", daemon)
+	err = exec.CommandContext(ctx, bin, argv...).Run() //nolint:gosec // G204: bin is pkill or sudo; daemon sits next to the root-owned CLI
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return nil // pkill: no winglinkd running
+	}
+	if err != nil {
+		return fmt.Errorf("stop winglinkd: %w", err)
+	}
 	return nil
 }

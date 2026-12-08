@@ -50,6 +50,7 @@ Usage:
   flockadoo update [--check]
   flockadoo benchmark
   flockadoo model download|list|verify|login
+  flockadoo flock leave
 
 Commands:
   setup           Interactive engine, model, and API key wizard (safe to re-run)
@@ -63,6 +64,8 @@ Commands:
                   commit). list: the cached models, their status and last
                   verdict. verify: measure one now and ask the server.
                   login: log in to Hugging Face for gated models.
+  flock           leave: take this machine out of the Team Flock it joined as
+                  a worker and stop Winglink. Stop the running client first.
 
 Flags:
   --config string   Path to configuration file (default: ~/.config/flockadoo/config.yaml)
@@ -106,6 +109,13 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "model" {
 		if err := setup.RunModel(context.Background(), os.Args[2:], setup.Streams{In: os.Stdin, Out: os.Stdout, Err: os.Stderr}); err != nil {
 			fmt.Fprintf(os.Stderr, "model: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "flock" {
+		if err := setup.RunFlock(context.Background(), os.Args[2:], setup.Streams{In: os.Stdin, Out: os.Stdout, Err: os.Stderr}); err != nil {
+			fmt.Fprintf(os.Stderr, "flock: %v\n", err)
 			os.Exit(1)
 		}
 		return

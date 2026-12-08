@@ -222,7 +222,7 @@ func applyAPIKey(cfg *config.Config, opts Options, io Streams) error {
 		cfg.Provider.NodeToken = ""
 		cfg.Provider.FlockRole = ""
 	} else if cfg.EnrolledWorker() {
-		_, _ = fmt.Fprintln(io.Out, "This machine is already in the flock.")
+		_, _ = fmt.Fprintln(io.Out, "This machine is already in the flock. To leave it: flockadoo flock leave")
 		return nil
 	}
 	key := explicit

@@ -97,9 +97,9 @@ features:
     invariants: [I10]
 
   - name: Team Flock (vLLM, Linux)
-    entry: winglink.BringUp and setup.prepareFlock; the server-built engine command
-    code: [pkg/winglink/*.go, pkg/winglink/release.json, internal/download/*.go, .github/workflows/winglink-pin.yml, pkg/setup/flock.go, pkg/engine/command.go, pkg/engine/alive.go]
-    tests: [pkg/winglink/*_test.go, internal/download/*_test.go, pkg/setup/flock_test.go]
+    entry: winglink.BringUp and setup.prepareFlock; the server-built engine command; flockadoo flock leave (setup.RunFlock)
+    code: [pkg/winglink/*.go, pkg/winglink/release.json, internal/download/*.go, .github/workflows/winglink-pin.yml, pkg/setup/flock.go, pkg/setup/flock_leave.go, pkg/engine/command.go, pkg/engine/alive.go]
+    tests: [pkg/winglink/*_test.go, internal/download/*_test.go, pkg/setup/flock_test.go, pkg/setup/flock_leave_test.go]
     invariants: [I10, I12]
 
   - name: Self-update
