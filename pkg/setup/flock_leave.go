@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Flockadoo/flockadoo/internal/config"
+	"github.com/Flockadoo/flockadoo/pkg/engine"
 	"github.com/Flockadoo/flockadoo/pkg/winglink"
 )
 
@@ -81,6 +82,9 @@ func runFlock(ctx context.Context, args []string, d flockDeps) error {
 	cfg.Provider.FlockRole = ""
 	cfg.Provider.NodeToken = ""
 	cfg.Provider.EngineArgs, cfg.Provider.EngineEnv = nil, nil
+	// The flock pointed the engine at this machine's Winglink address and pinned the master's commit.
+	cfg.Provider.LLMURL = engine.DefaultURL(engine.Kind(cfg.Provider.Engine))
+	cfg.Provider.HFRevision = ""
 	if strings.HasPrefix(credential(cfg.Provider.APIKey), "join-") {
 		cfg.Provider.APIKey = ""
 	}
@@ -89,7 +93,7 @@ func runFlock(ctx context.Context, args []string, d flockDeps) error {
 	}
 	_, _ = fmt.Fprintln(d.Out, "This machine has left the flock.")
 	if err := d.StopWinglink(ctx); err != nil {
-		_, _ = fmt.Fprintf(d.Out, "Winglink did not stop (%v). Stop it with: sudo pkill -x winglinkd\n", err)
+		_, _ = fmt.Fprintf(d.Out, "Winglink did not stop: %v\n", err)
 	}
 	_, _ = fmt.Fprintln(d.Out, "If the flock's vLLM is still running here, stop it: pkill -f 'vllm serve'")
 	_, _ = fmt.Fprintln(d.Out, "To serve on your own, run: flockadoo setup --api-key <your provider API key>")

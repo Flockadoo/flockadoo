@@ -2,11 +2,10 @@ package winglink
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"os/exec"
-	"path/filepath"
+	"time"
 )
 
 // Leave tells the server this worker leaves its flock. The server marks the
@@ -22,23 +21,30 @@ func Stop(ctx context.Context) error {
 	if err != nil {
 		return nil //nolint:nilerr // no root-owned winglink installed: nothing to stop
 	}
+	manual := fmt.Sprintf("stop it with: sudo %s logout; sudo pkill -x winglinkd", cli)
 	if err := ensureSudo(ctx); err != nil {
-		return err
+		return fmt.Errorf("%w; %s", err, manual)
 	}
 	clearAuthKey()
 	// A daemon that is already down cannot log out; stopping it still runs.
 	if logout, err := commandAsRoot(ctx, cli, "logout"); err == nil {
 		_ = logout.Run()
 	}
-	daemon := filepath.Join(filepath.Dir(cli), "winglinkd")
-	bin, argv := rootArgv(euid(), "pkill", "-x", "-f", daemon)
-	err = exec.CommandContext(ctx, bin, argv...).Run() //nolint:gosec // G204: bin is pkill or sudo; daemon sits next to the root-owned CLI
-	var exit *exec.ExitError
-	if errors.As(err, &exit) && exit.ExitCode() == 1 {
-		return nil // pkill: no winglinkd running
-	}
-	if err != nil {
-		return fmt.Errorf("stop winglinkd: %w", err)
+	// By process name: a command-line match would also hit the sudo running pkill.
+	// pkill's exit status cannot tell "none running" from a sudo refusal, so look afterwards.
+	bin, argv := rootArgv(euid(), "pkill", "-x", "winglinkd")
+	_ = exec.CommandContext(ctx, bin, argv...).Run() //nolint:gosec // G204: bin is pkill or sudo with fixed arguments
+	// winglinkd tidies its routes on SIGTERM before it exits.
+	deadline := time.Now().Add(5 * time.Second)
+	for exec.CommandContext(ctx, "pgrep", "-x", "winglinkd").Run() == nil {
+		if time.Now().After(deadline) {
+			return fmt.Errorf("winglinkd is still running; %s", manual)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
 	}
 	return nil
 }
