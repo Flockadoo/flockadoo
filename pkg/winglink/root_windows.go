@@ -9,7 +9,7 @@ import (
 
 func euid() int { return 0 }
 
-func ensureSudo(context.Context) error {
+func ensureSudo(context.Context, string) error {
 	return fmt.Errorf("winglink needs a Linux TUN")
 }
 

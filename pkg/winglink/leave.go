@@ -2,6 +2,7 @@ package winglink
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os/exec"
@@ -22,7 +23,7 @@ func Stop(ctx context.Context) error {
 		return nil //nolint:nilerr // no root-owned winglink installed: nothing to stop
 	}
 	manual := fmt.Sprintf("stop it with: sudo %s logout; sudo pkill -x winglinkd", cli)
-	if err := ensureSudo(ctx); err != nil {
+	if err := ensureSudo(ctx, "stop winglink"); err != nil {
 		return fmt.Errorf("%w; %s", err, manual)
 	}
 	clearAuthKey()
@@ -36,7 +37,14 @@ func Stop(ctx context.Context) error {
 	_ = exec.CommandContext(ctx, bin, argv...).Run() //nolint:gosec // G204: bin is pkill or sudo with fixed arguments
 	// winglinkd tidies its routes on SIGTERM before it exits.
 	deadline := time.Now().Add(5 * time.Second)
-	for exec.CommandContext(ctx, "pgrep", "-x", "winglinkd").Run() == nil {
+	for {
+		gone, err := daemonGone(exec.CommandContext(ctx, "pgrep", "-x", "winglinkd").Run())
+		if err != nil {
+			return fmt.Errorf("%w; %s", err, manual)
+		}
+		if gone {
+			return nil
+		}
 		if time.Now().After(deadline) {
 			return fmt.Errorf("winglinkd is still running; %s", manual)
 		}
@@ -46,10 +54,17 @@ func Stop(ctx context.Context) error {
 		case <-time.After(200 * time.Millisecond):
 		}
 	}
-	return nil
 }
 
-// daemonGone reads pgrep's result: exit 1 means no winglinkd.
+// daemonGone reads pgrep's result: exit 1 means no winglinkd. Any other
+// failure (pgrep missing, say) cannot tell.
 func daemonGone(pgrepErr error) (bool, error) {
-	return pgrepErr != nil, nil
+	var exit *exec.ExitError
+	if pgrepErr == nil {
+		return false, nil
+	}
+	if errors.As(pgrepErr, &exit) && exit.ExitCode() == 1 {
+		return true, nil
+	}
+	return false, fmt.Errorf("checking for winglinkd: %w", pgrepErr)
 }

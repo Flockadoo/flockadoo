@@ -57,10 +57,11 @@ func flockArgs(args []string, errOut io.Writer) (configPath string, command []st
 	fs.SetOutput(errOut)
 	fs.StringVar(&configPath, "config", "", "Path to configuration file")
 	fs.Usage = func() { _, _ = fmt.Fprint(errOut, flockUsage) }
-	if err := fs.Parse(args); err != nil {
+	command, err = parseInterleaved(fs, args)
+	if err != nil {
 		return "", nil, err
 	}
-	return configPath, fs.Args(), nil
+	return configPath, command, nil
 }
 
 // flockDeps is what `flockadoo flock` needs. Tests replace each part.
