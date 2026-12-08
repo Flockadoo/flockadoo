@@ -103,9 +103,9 @@ features:
     invariants: [I10, I12]
 
   - name: Self-update
-    entry: update.Apply (flockadoo update); the 426 handling on every node call
-    code: [pkg/update/update.go, pkg/nodeapi/client.go]
-    tests: [pkg/update/update_test.go, pkg/nodeapi/client_test.go, pkg/update/source_test.go, pkg/update/running_test.go, internal/tools/check/scripts_test.go, pkg/update/version_path_test.go, pkg/update/downgrade_test.go]
+    entry: update.Apply (flockadoo update); the 426 handling on every node call; under sudo, the config of the user who ran it (cmd updateConfigPath)
+    code: [pkg/update/update.go, pkg/nodeapi/client.go, cmd/main.go]
+    tests: [pkg/update/update_test.go, pkg/nodeapi/client_test.go, pkg/update/source_test.go, pkg/update/running_test.go, internal/tools/check/scripts_test.go, pkg/update/version_path_test.go, pkg/update/downgrade_test.go, pkg/update/check_test.go, cmd/update_config_test.go]
 
   - name: Dashboard, console and tray
     entry: Server.snapshot and redrawConsole; /api/status, /api/health, /api/busy; the Windows tray

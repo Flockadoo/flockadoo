@@ -6,8 +6,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path"
@@ -85,8 +87,13 @@ func Apply(ctx context.Context, platformURL, configPath string, checkOnly bool, 
 	}
 	var rel Release
 	err := setup.SpinWhile(out, "Checking for updates", func() error {
+		cctx, cancel := context.WithTimeout(ctx, checkTimeout)
+		defer cancel()
 		var ferr error
-		rel, ferr = FetchRelease(ctx, platformURL)
+		rel, ferr = FetchRelease(cctx, platformURL)
+		if errors.Is(ferr, context.DeadlineExceeded) {
+			return fmt.Errorf("%s did not answer within %s; try again later", platformURL, checkTimeout)
+		}
 		return ferr
 	})
 	if err != nil {
@@ -135,7 +142,7 @@ func Apply(ctx context.Context, platformURL, configPath string, checkOnly bool, 
 		return err
 	}
 	if err := replaceExecutable(binPath); err != nil {
-		return err
+		return installError(err)
 	}
 	_, _ = fmt.Fprintf(out, "Updated to %s. Restart flockadoo.\n", rel.Latest)
 	return nil
@@ -296,6 +303,17 @@ func unzipBinary(zipPath, dir string) (string, error) {
 		return dest, nil
 	}
 	return "", fmt.Errorf("zip did not contain %s", want)
+}
+
+// checkTimeout bounds asking the server for the newest release.
+var checkTimeout = 30 * time.Second
+
+// installError says what to do when the new binary cannot be put in place.
+func installError(err error) error {
+	if errors.Is(err, fs.ErrPermission) {
+		return fmt.Errorf("%w. The folder flockadoo is installed in needs root; run: sudo flockadoo update", err)
+	}
+	return err
 }
 
 func replaceExecutable(newPath string) error {
