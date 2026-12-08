@@ -173,7 +173,7 @@ func TestTheReleasePublishesATarGzForEachUnixPlatform(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	yml := string(raw)
+	yml := strings.ReplaceAll(string(raw), "\r\n", "\n") // a Windows checkout has CRLF line endings
 	for _, p := range []string{"linux-amd64", "linux-arm64", "darwin-arm64"} {
 		for _, want := range []string{
 			"tar -czf flockadoo-" + p + ".tar.gz flockadoo-" + p + "\n", // built
