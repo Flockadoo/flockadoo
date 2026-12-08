@@ -25,39 +25,31 @@ if ! [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     exit 1
 fi
 
-# Get the current date
-DATE=$(date +'%Y-%m-%d')
-
 echo -e "${BLUE}Creating release v${VERSION}${NC}"
 
-# Get the root directory of the project
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CHANGELOG_PATH="${ROOT_DIR}/CHANGELOG.md"
-
-# Check if CHANGELOG.md exists
-if [ ! -f "$CHANGELOG_PATH" ]; then
-    echo -e "${RED}Error: CHANGELOG.md not found at: $CHANGELOG_PATH${NC}"
-    exit 1
-fi
-
-
-# Change to root directory for git operations
-cd "$ROOT_DIR"
+# Release from the repository root, on main as merged: the CHANGELOG.md entry
+# arrives through a pull request, so this script commits nothing.
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 # The release's notes are this version's entry; the release workflow stops without one.
 if ! go run ./internal/tools/relnotes "$VERSION" > /dev/null; then
-    echo -e "${RED}Error: add a ## [${VERSION}] entry to CHANGELOG.md first${NC}"
+    echo -e "${RED}Error: add a ## [${VERSION}] entry to CHANGELOG.md and merge it first${NC}"
     exit 1
 fi
 
-# Stage CHANGELOG.md
-git add CHANGELOG.md
+# The tag holds only what is committed, so uncommitted entry edits would be lost.
+if ! git diff --quiet HEAD -- CHANGELOG.md; then
+    echo -e "${RED}Error: CHANGELOG.md has uncommitted changes; merge them through a pull request first${NC}"
+    exit 1
+fi
 
-# Commit the changes
-echo -e "${BLUE}Committing CHANGELOG.md changes...${NC}"
-git commit -m "chore: update CHANGELOG.md for v${VERSION}"
+# Never release code that is not merged.
+git fetch -q origin main
+if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+    echo -e "${RED}Error: HEAD is not origin/main; run: git switch main && git pull${NC}"
+    exit 1
+fi
 
-# Create and push tag
 echo -e "${BLUE}Creating and pushing tag v${VERSION}...${NC}"
 git tag "v${VERSION}"
 git push origin "v${VERSION}"

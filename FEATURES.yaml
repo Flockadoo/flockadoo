@@ -110,7 +110,7 @@ features:
   - name: Release notes
     entry: the release workflow's notes job; a release's notes are its own CHANGELOG.md entry, and a tag with none stops before the build
     code: [internal/tools/relnotes/relnotes.go, .github/workflows/release.yml, scripts/release.sh, CHANGELOG.md]
-    tests: [internal/tools/relnotes/relnotes_test.go]
+    tests: [internal/tools/relnotes/relnotes_test.go, internal/tools/check/release_script_test.go]
 
   - name: Dashboard, console and tray
     entry: Server.snapshot and redrawConsole; /api/status, /api/health, /api/busy; the Windows tray
