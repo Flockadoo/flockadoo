@@ -46,7 +46,7 @@ func BringUp(ctx context.Context, loginServer, authKey string) (ip, nodeID strin
 		return "", "", err
 	}
 	if needed {
-		if err := ensureSudo(ctx); err != nil {
+		if err := ensureSudo(ctx, "create "+TUN); err != nil {
 			return "", "", err
 		}
 	}
@@ -59,7 +59,7 @@ func BringUp(ctx context.Context, loginServer, authKey string) (ip, nodeID strin
 		return "", "", err
 	}
 	if err := daemonReady(ctx, cli); err != nil {
-		if err := ensureSudo(ctx); err != nil {
+		if err := ensureSudo(ctx, "create "+TUN); err != nil {
 			return "", "", err
 		}
 		if err := WithWait("Starting winglink", func() error {
@@ -73,7 +73,7 @@ func BringUp(ctx context.Context, loginServer, authKey string) (ip, nodeID strin
 	// so cache sudo first — otherwise logout is a no-op on an already-running
 	// daemon and the online shortcut below would delete the unused key.
 	if freshKey {
-		if err := ensureSudo(ctx); err != nil {
+		if err := ensureSudo(ctx, "create "+TUN); err != nil {
 			return "", "", err
 		}
 		logout, lerr := commandAsRoot(ctx, cli, "logout")
@@ -91,7 +91,7 @@ func BringUp(ctx context.Context, loginServer, authKey string) (ip, nodeID strin
 	if loginServer == "" && authKey == "" {
 		return "", "", fmt.Errorf("winglink is not connected and the one-shot key was already used")
 	}
-	if err := ensureSudo(ctx); err != nil {
+	if err := ensureSudo(ctx, "create "+TUN); err != nil {
 		return "", "", err
 	}
 	keyFile := ""
@@ -400,7 +400,7 @@ func ensureBins(ctx context.Context) (string, error) {
 		return cli, nil
 	}
 	// BringUp prompts before the spinner. This covers a direct call.
-	if err := ensureSudo(ctx); err != nil {
+	if err := ensureSudo(ctx, "create "+TUN); err != nil {
 		return "", err
 	}
 	if err := lockDownDir(ctx, libexecDir); err != nil {
