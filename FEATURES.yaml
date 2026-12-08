@@ -43,7 +43,7 @@ features:
   - name: Health report
     entry: Reporter.SendHealthReport, every 3 minutes and after each connect; node health for a Team Flock worker
     code: [pkg/health/reporter.go]
-    tests: [pkg/health/reporter_test.go, pkg/health/advertise_test.go, pkg/health/provider_type_test.go, pkg/contract/shape_test.go, pkg/contract/unified_test.go, pkg/health/worker_upgrade_test.go]
+    tests: [pkg/health/reporter_test.go, pkg/health/advertise_test.go, pkg/health/provider_type_test.go, pkg/contract/shape_test.go, pkg/contract/unified_test.go, pkg/health/worker_upgrade_test.go, pkg/health/worker_stopping_test.go]
 
   - name: Capacity report
     entry: capacity.Sender.Loop, on every slot change and every 20 seconds
