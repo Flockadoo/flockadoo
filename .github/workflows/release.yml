@@ -9,8 +9,37 @@ permissions:
   contents: write  # This is required for creating releases and uploading assets
 
 jobs:
+  # A release's notes are its own CHANGELOG.md entry, never the whole file. A
+  # tag with no entry stops here, before anything is built.
+  notes:
+    name: Release notes
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: This version's changelog entry
+        run: |
+          mkdir -p notes
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            echo "Client-update test release; not for use." > notes/notes.md
+          else
+            go run ./internal/tools/relnotes "${GITHUB_REF_NAME#v}" > notes/notes.md
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notes
+          path: notes/notes.md
+
   build:
     name: Build Linux and Windows
+    needs: notes
     runs-on: ubuntu-latest
 
     steps:
@@ -55,6 +84,7 @@ jobs:
 
   build-macos:
     name: Build macOS
+    needs: notes
     # The macOS GPU power/temperature reader uses cgo, which needs Apple's
     # compiler and SDK, so these binaries cannot be cross-built on Linux.
     runs-on: macos-latest
@@ -128,7 +158,7 @@ jobs:
           draft: false
           prerelease: false
           generate_release_notes: true
-          body_path: ${{ github.workspace }}/CHANGELOG.md
+          body_path: build/notes.md
           token: ${{ secrets.GITHUB_TOKEN }}
 
   docker:

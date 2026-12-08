@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.51.1] - 2026-12-08
+
+- A Team Flock worker that is stopped normally (Ctrl-C, `systemctl stop`) tells the server on its way out, so its flock shows red at once instead of seven or more minutes later. A worker that crashes or loses power is still found by the server's check of silent machines, which now runs every minute.
+- `sudo flockadoo update` reads the config of the user who ran it when root has none, so it asks your server rather than the default one.
+- `flockadoo update` says to run `sudo flockadoo update` when the folder the client is installed in needs root, and stops waiting for a server that does not answer after 30 seconds.
+- Each release's notes on GitHub are now that version's entry only. Earlier releases repeated the whole changelog.
+
+## [0.51.0] - 2026-12-08
+
+- `flockadoo flock leave` takes a worker out of its Team Flock without the owner. It tells the server, clears the flock settings from `config.yaml` (a provider key stays) and stops Winglink. It refuses on a flock's head (delete the flock instead) and on a machine not in a flock. `flockadoo setup` on a worker says how to leave.
+
 ## [0.50.4] - 2026-12-08
 
 - On a DGX Spark (GB10) or other unified-memory machine in a Team Flock, the vLLM command that setup and the client print now includes a `--gpu-memory-utilization` that fits the memory free at that moment, as a Solo machine's start already did. Without it vLLM asked for 0.92 of the memory and refused to start whenever the desktop or another program held more than about 8%. A share you set in `engine_args` is kept.
