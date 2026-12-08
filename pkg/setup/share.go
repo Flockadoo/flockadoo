@@ -80,8 +80,8 @@ func withShare(spec engine.Spec, c ShareChoice) engine.Spec {
 // not start a flock's engine itself).
 func flockCommand(ctx context.Context, out io.Writer, cfg *config.Config, kind engine.Kind, spec engine.Spec) engine.Spec {
 	choice := chooseShare(ctx, cfg, kind, spec.Args)
-	if note := choice.Note(); note != "" && !choice.FromCommand {
-		_, _ = fmt.Fprintf(out, "vLLM memory share: %s.\n", note)
+	if choice.Share > 0 && !choice.FromCommand {
+		_, _ = fmt.Fprintf(out, "vLLM memory share: %.2f of %s, chosen now (%s is free).\n", choice.Share, gib(choice.TotalBytes), gib(choice.FreeBytes))
 	}
 	return withShare(spec, choice)
 }
