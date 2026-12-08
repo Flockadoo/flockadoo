@@ -44,6 +44,12 @@ fi
 # Change to root directory for git operations
 cd "$ROOT_DIR"
 
+# The release's notes are this version's entry; the release workflow stops without one.
+if ! go run ./internal/tools/relnotes "$VERSION" > /dev/null; then
+    echo -e "${RED}Error: add a ## [${VERSION}] entry to CHANGELOG.md first${NC}"
+    exit 1
+fi
+
 # Stage CHANGELOG.md
 git add CHANGELOG.md
 

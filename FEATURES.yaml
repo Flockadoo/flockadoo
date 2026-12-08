@@ -107,6 +107,11 @@ features:
     code: [pkg/update/update.go, pkg/nodeapi/client.go, cmd/main.go]
     tests: [pkg/update/update_test.go, pkg/nodeapi/client_test.go, pkg/update/source_test.go, pkg/update/running_test.go, internal/tools/check/scripts_test.go, pkg/update/version_path_test.go, pkg/update/downgrade_test.go, pkg/update/check_test.go, cmd/update_config_test.go]
 
+  - name: Release notes
+    entry: the release workflow's notes job; a release's notes are its own CHANGELOG.md entry, and a tag with none stops before the build
+    code: [internal/tools/relnotes/relnotes.go, .github/workflows/release.yml, scripts/release.sh, CHANGELOG.md]
+    tests: [internal/tools/relnotes/relnotes_test.go]
+
   - name: Dashboard, console and tray
     entry: Server.snapshot and redrawConsole; /api/status, /api/health, /api/busy; the Windows tray
     code: [pkg/server/status.go, pkg/server/server.go, pkg/server/dashboard.html, pkg/tray/tray.go, cmd/dashboard.go, pkg/usermsg/*.go]
