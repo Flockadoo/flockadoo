@@ -84,7 +84,7 @@ func ensureOnStartWith(ctx context.Context, cfg *config.Config, io Streams, inte
 	}
 	switch cfg.Provider.FlockRole {
 	case "worker":
-		return observeWorker(io, kind, cfg)
+		return observeWorker(ctx, io, kind, cfg)
 	case "master":
 		return observeMaster(ctx, io, kind, label, url, cfg)
 	}
@@ -178,12 +178,12 @@ func ensureOnStartWith(ctx context.Context, cfg *config.Config, io Streams, inte
 	return nil
 }
 
-func observeWorker(io Streams, kind engine.Kind, cfg *config.Config) error {
+func observeWorker(ctx context.Context, io Streams, kind engine.Kind, cfg *config.Config) error {
 	if engine.WorkerAlive(kind, cfg.Provider.EngineArgs) {
 		_, _ = fmt.Fprintln(io.Out, "Worker is running. It joins the master and does not serve HTTP.")
 		return nil
 	}
-	printSavedCommand(io.Out, cfg, docsFlockWorker)
+	printSavedCommand(ctx, io.Out, cfg, kind, docsFlockWorker)
 	_, _ = fmt.Fprintln(io.Out, "Start it in another terminal. This client keeps running.")
 	return nil
 }
@@ -193,7 +193,7 @@ func observeMaster(ctx context.Context, io Streams, kind engine.Kind, label, url
 	case "ready":
 		_, _ = fmt.Fprintf(io.Out, "%s is ready at %s.\n", label, url)
 	case "not started":
-		printSavedCommand(io.Out, cfg, docsFlockMaster)
+		printSavedCommand(ctx, io.Out, cfg, kind, docsFlockMaster)
 		_, _ = fmt.Fprintln(io.Out, "Start it in another terminal. This client keeps running.")
 	default:
 		_, _ = fmt.Fprintln(io.Out, state)
@@ -201,12 +201,13 @@ func observeMaster(ctx context.Context, io Streams, kind engine.Kind, label, url
 	return nil
 }
 
-func printSavedCommand(out io.Writer, cfg *config.Config, docs string) {
+func printSavedCommand(ctx context.Context, out io.Writer, cfg *config.Config, kind engine.Kind, docs string) {
 	spec, err := engine.SpecFromConfig(cfg)
 	if err != nil {
 		_, _ = fmt.Fprintln(out, docs)
 		return
 	}
+	spec = flockCommand(ctx, out, cfg, kind, spec)
 	_, _ = fmt.Fprintln(out, spec.Display())
 	_, _ = fmt.Fprintln(out, docs)
 }

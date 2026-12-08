@@ -185,7 +185,7 @@ func Execute(opts Options, io Streams) error {
 			_, _ = fmt.Fprintf(io.Out, "\nWrote %s\n", path)
 			return err
 		}
-		printFlockStart(io.Out, plan.Role, spec)
+		printFlockStart(io.Out, plan.Role, flockCommand(context.Background(), io.Out, cfg, kind, spec)) //nolint:forbidigo // the wizard has no caller context yet (CLU-4, item K1)
 	} else if err := maybeStart(kind, spec, cfg, opts, detected.Found && !unsupported, io, download); err != nil {
 		if saveErr := config.Save(path, cfg); saveErr != nil {
 			return saveErr

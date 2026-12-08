@@ -3,6 +3,7 @@ package setup
 import (
 	"context"
 	"fmt"
+	"io"
 
 	"github.com/Flockadoo/flockadoo/internal/config"
 	"github.com/Flockadoo/flockadoo/pkg/compat"
@@ -40,18 +41,16 @@ var chooseShare = func(ctx context.Context, cfg *config.Config, kind engine.Kind
 	if err != nil {
 		hw = nil
 	}
-	return shareChoiceFor(cfg, kind, args, hw)
+	return shareChoiceFor(kind, args, hw)
 }
 
 // shareChoiceFor picks the share for a start of kind with args on hw.
-// Only vLLM (CUDA) on a Solo machine gets one: vLLM Metal plans its own
-// memory (whether it honours the flag is checked in R), llama.cpp takes no
-// share, and a flock's memory is planned across machines.
-func shareChoiceFor(cfg *config.Config, kind engine.Kind, args []string, hw *compat.Hardware) ShareChoice {
+// Only vLLM (CUDA) gets one, flock members included: vLLM Metal plans its own
+// memory (whether it honours the flag is checked in R) and llama.cpp takes no
+// share. With pipeline parallel vLLM uses the smallest member's KV cache, so
+// each member's share may differ.
+func shareChoiceFor(kind engine.Kind, args []string, hw *compat.Hardware) ShareChoice {
 	if kind != engine.KindVLLM {
-		return ShareChoice{}
-	}
-	if role := cfg.Provider.FlockRole; role == "master" || role == "worker" {
 		return ShareChoice{}
 	}
 	if share, ok := engine.MemoryShareOf(args); ok {
@@ -74,4 +73,15 @@ func withShare(spec engine.Spec, c ShareChoice) engine.Spec {
 		return spec
 	}
 	return spec.WithMemoryShare(c.Share)
+}
+
+// flockCommand is the command a flock member's operator starts the engine
+// with, carrying the share chosen from the memory free now (the client does
+// not start a flock's engine itself).
+func flockCommand(ctx context.Context, out io.Writer, cfg *config.Config, kind engine.Kind, spec engine.Spec) engine.Spec {
+	choice := chooseShare(ctx, cfg, kind, spec.Args)
+	if choice.Share > 0 && !choice.FromCommand {
+		_, _ = fmt.Fprintf(out, "vLLM memory share: %.2f of %s, chosen now (%s is free).\n", choice.Share, gib(choice.TotalBytes), gib(choice.FreeBytes))
+	}
+	return withShare(spec, choice)
 }
