@@ -40,7 +40,7 @@ func soloVLLM() *config.Config {
 var serveArgs = []string{"serve", "org/m", "--host", "127.0.0.1", "--port", "8000"}
 
 func TestVLLMOnAGB10GetsAShareThatFits(t *testing.T) {
-	got := shareChoiceFor(soloVLLM(), engine.KindVLLM, serveArgs, gb10())
+	got := shareChoiceFor(engine.KindVLLM, serveArgs, gb10())
 	want := ShareChoice{Share: 0.81, TotalBytes: peipeiTotal, FreeBytes: peipeiFree}
 	if got != want {
 		t.Errorf("shareChoiceFor = %+v, want %+v", got, want)
@@ -54,7 +54,7 @@ func TestVLLMOnAGB10GetsAShareThatFits(t *testing.T) {
 // and reported as set in the command.
 func TestTheOperatorsOwnShareIsKept(t *testing.T) {
 	args := append(slices.Clone(serveArgs), "--gpu-memory-utilization", "0.7")
-	got := shareChoiceFor(soloVLLM(), engine.KindVLLM, args, gb10())
+	got := shareChoiceFor(engine.KindVLLM, args, gb10())
 	if got.Share != 0.7 || !got.FromCommand {
 		t.Errorf("shareChoiceFor = %+v, want 0.7 from the command", got)
 	}
@@ -72,17 +72,16 @@ func TestOtherStartsGetNoShare(t *testing.T) {
 	dedicated := &compat.Hardware{ProductName: "NVIDIA GeForce RTX 4090", GPUCount: 1, MemoryKind: compat.MemoryVRAM, MemoryTotalBytes: 24 << 30, MemoryFreeBytes: 20 << 30}
 	apple := &compat.Hardware{ProductName: "Apple M4", GPUCount: 1, MemoryKind: compat.MemoryUnified, UnifiedMemory: true, MemoryTotalBytes: 16 << 30, MemoryFreeBytes: 12 << 30}
 	for name, tc := range map[string]struct {
-		cfg  *config.Config
 		kind engine.Kind
 		hw   *compat.Hardware
 	}{
-		"dedicated GPU":     {soloVLLM(), engine.KindVLLM, dedicated},
-		"vLLM Metal":        {soloVLLM(), engine.KindVLLMMetal, apple},
-		"llama.cpp":         {soloVLLM(), engine.KindLlamaCpp, gb10()},
-		"no hardware":       {soloVLLM(), engine.KindVLLM, nil},
-		"free not readable": {soloVLLM(), engine.KindVLLM, &compat.Hardware{GPUCount: 1, MemoryKind: compat.MemoryUnified, UnifiedMemory: true, MemoryTotalBytes: peipeiTotal}},
+		"dedicated GPU":     {engine.KindVLLM, dedicated},
+		"vLLM Metal":        {engine.KindVLLMMetal, apple},
+		"llama.cpp":         {engine.KindLlamaCpp, gb10()},
+		"no hardware":       {engine.KindVLLM, nil},
+		"free not readable": {engine.KindVLLM, &compat.Hardware{GPUCount: 1, MemoryKind: compat.MemoryUnified, UnifiedMemory: true, MemoryTotalBytes: peipeiTotal}},
 	} {
-		got := shareChoiceFor(tc.cfg, tc.kind, serveArgs, tc.hw)
+		got := shareChoiceFor(tc.kind, serveArgs, tc.hw)
 		if got != (ShareChoice{}) || got.Note() != "" {
 			t.Errorf("%s: shareChoiceFor = %+v (%q), want none", name, got, got.Note())
 		}
@@ -93,7 +92,7 @@ func TestOtherStartsGetNoShare(t *testing.T) {
 }
 
 func TestAChosenShareIsPassedToVLLM(t *testing.T) {
-	spec := withShare(engine.Spec{Args: serveArgs}, shareChoiceFor(soloVLLM(), engine.KindVLLM, serveArgs, gb10()))
+	spec := withShare(engine.Spec{Args: serveArgs}, shareChoiceFor(engine.KindVLLM, serveArgs, gb10()))
 	if !strings.Contains(strings.Join(spec.Args, " "), "--gpu-memory-utilization 0.81") {
 		t.Errorf("args %v, want --gpu-memory-utilization 0.81", spec.Args)
 	}
@@ -142,20 +141,6 @@ func TestTheWizardWithoutAShareStartsTheCommandAsBuilt(t *testing.T) {
 	}
 }
 
-// peipei, 2026-12-08: a flock worker failed with "Free memory on device cuda:0
-// (99.46/121.86 GiB) on startup is less than desired GPU memory utilization
-// (0.92, 112.11 GiB)". Flock members get the share a Solo machine gets.
-func TestFlockMembersGetAShareThatFits(t *testing.T) {
-	for _, role := range []string{"master", "worker"} {
-		cfg := soloVLLM()
-		cfg.Provider.FlockRole = role
-		got := shareChoiceFor(cfg, engine.KindVLLM, serveArgs, gb10())
-		if got.Share != 0.81 {
-			t.Errorf("%s: shareChoiceFor = %+v, want 0.81", role, got)
-		}
-	}
-}
-
 func flockConfig(role string, args ...string) *config.Config {
 	cfg := soloVLLM()
 	cfg.Provider.Model = "Qwen/Qwen3-0.6B"
@@ -165,8 +150,10 @@ func flockConfig(role string, args ...string) *config.Config {
 	return cfg
 }
 
-// The operator starts a flock's engine from the command the client prints,
-// so that command carries the share.
+// peipei, 2026-12-08: a flock worker failed with "Free memory on device cuda:0
+// (99.46/121.86 GiB) on startup is less than desired GPU memory utilization
+// (0.92, 112.11 GiB)". The operator starts a flock's engine from the command
+// the client prints, so that command carries the share a Solo start gets.
 func TestTheFlockCommandShownCarriesTheShare(t *testing.T) {
 	stubFlockRefresh(t)
 	worker := flockConfig("worker", "serve", "Qwen/Qwen3-0.6B", "--headless", "--master-addr", "198.18.0.2")

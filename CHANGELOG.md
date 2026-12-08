@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.50.4] - 2026-12-08
+
+- On a DGX Spark (GB10) or other unified-memory machine in a Team Flock, the vLLM command that setup and the client print now includes a `--gpu-memory-utilization` that fits the memory free at that moment, as a Solo machine's start already did. Without it vLLM asked for 0.92 of the memory and refused to start whenever the desktop or another program held more than about 8%. A share you set in `engine_args` is kept.
+
 ## [0.50.3] - 2026-12-07
 
 - Releases also include `flockadoo-<os>-<arch>.tar.gz` for Linux and macOS, listed in `checksums.txt`, so the installer can stop needing `unzip`, which minimal Linux images lack. The zips stay.
