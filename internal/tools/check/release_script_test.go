@@ -8,7 +8,7 @@ import (
 
 // releaseWorld runs scripts/release.sh with a fake git and go. The fake git
 // fails "commit" the way real git does when there is nothing to commit.
-func releaseWorld(t *testing.T, env ...string) (out string, err error, calls string) {
+func releaseWorld(t *testing.T, env ...string) (out, calls string, err error) {
 	t.Helper()
 	_, run, log := scriptWorld(t, map[string]string{
 		"git": `case "$1" in
@@ -19,13 +19,13 @@ esac`,
 		"go": `[ -z "$NO_ENTRY" ]`,
 	})
 	out, err = run(env, filepath.Join(repoRoot, "scripts", "release.sh"), "1.2.3")
-	return out, err, log()
+	return out, log(), err
 }
 
 // The changelog is merged through a pull request before the release, so the
 // script tags main as it is and commits nothing.
 func TestTheReleaseScriptTagsMergedMain(t *testing.T) {
-	out, err, calls := releaseWorld(t)
+	out, calls, err := releaseWorld(t)
 	if err != nil {
 		t.Fatalf("%v\n%s\ncalls:\n%s", err, out, calls)
 	}
@@ -45,7 +45,7 @@ func TestTheReleaseScriptRefuses(t *testing.T) {
 		"uncommitted changelog edits": {"DIRTY=1"},
 		"HEAD is not origin/main":     {"HEAD_SHA=bbb"},
 	} {
-		out, err, calls := releaseWorld(t, env...)
+		out, calls, err := releaseWorld(t, env...)
 		if err == nil || strings.Contains(calls, "git tag") || strings.Contains(calls, "git push") {
 			t.Errorf("%s: err = %v, calls:\n%s\noutput:\n%s", name, err, calls, out)
 		}
