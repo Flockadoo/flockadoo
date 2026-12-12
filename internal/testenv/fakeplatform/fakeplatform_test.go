@@ -84,7 +84,7 @@ func TestTheCatalogComesFromWhatTheTestSets(t *testing.T) {
 		"object": "list",
 		"data":   []map[string]any{{"id": "e1", "alias": "Qwen/Qwen2.5-3B-Instruct", "service_type": "vllm", "is_active": true}},
 	}))
-	c := verify.NewCatalog(p.URL, "vllm")
+	c := verify.NewCatalog(p.URL, "vllm", "")
 	if err := c.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}

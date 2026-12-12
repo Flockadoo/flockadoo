@@ -89,7 +89,7 @@ func TestAnHFHubCacheInTheConfigDoesNotMoveTheVerifier(t *testing.T) {
 		{"id": "e1", "alias": "org/m", "service_type": "vllm", "hf_repo": "org/m", "hf_ref": "main", "is_active": true},
 	}}))
 	plat.Set(http.MethodPost, "/api/provider/verify-model", fakeplatform.JSON(http.StatusOK, map[string]string{"verification_status": "verified"}))
-	catalog := verify.NewCatalog(plat.URL, "vllm")
+	catalog := verify.NewCatalog(plat.URL, "vllm", "")
 	if err := catalog.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}

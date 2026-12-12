@@ -29,7 +29,7 @@ func TestAdvertiseModelsKeepsFirstFiveApproved(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	cat := verify.NewCatalog(srv.URL, "vllm")
+	cat := verify.NewCatalog(srv.URL, "vllm", "")
 	if err := cat.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}

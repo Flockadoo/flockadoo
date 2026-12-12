@@ -371,3 +371,23 @@ func TestALeftoverHFHubCacheLineIsReadOnlyToWarn(t *testing.T) {
 		t.Errorf("the saved config still has hf_hub_cache:\n%s", raw)
 	}
 }
+
+// Hidden models plan, HM0/HM2: the catalog shows a model without an answer
+// key only to our trusted providers, so the client sends the credential it
+// holds: a flock machine's node token, else its API key (a worker's join code
+// during setup); a placeholder or nothing sends nothing.
+func TestCatalogCredential(t *testing.T) {
+	for _, c := range []struct{ key, node, want string }{
+		{"sk-provider", "", "sk-provider"},
+		{"join-abc", "", "join-abc"},
+		{"join-abc", "node-xyz", "node-xyz"},
+		{"your_api_key_here", "", ""},
+		{"", "", ""},
+	} {
+		var cfg Config
+		cfg.Provider.APIKey, cfg.Provider.NodeToken = c.key, c.node
+		if got := cfg.CatalogCredential(); got != c.want {
+			t.Errorf("api_key %q, node_token %q: %q, want %q", c.key, c.node, got, c.want)
+		}
+	}
+}

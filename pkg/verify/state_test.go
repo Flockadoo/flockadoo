@@ -45,7 +45,7 @@ func newWorld(t *testing.T, aliases ...string) *world {
 	if err := os.WriteFile(filepath.Join(dir, "model.safetensors"), safetensors(`{"meta":{},"tensors":{}}`, []byte("w")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cat := NewCatalog(plat.URL, "vllm")
+	cat := NewCatalog(plat.URL, "vllm", "")
 	if err := cat.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}
