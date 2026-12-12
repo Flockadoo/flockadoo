@@ -219,6 +219,20 @@ func DefaultPath() (string, error) {
 	return filepath.Join(home, ".config", "flockadoo", "config.yaml"), nil
 }
 
+// CatalogCredential is what the client sends with its catalog requests, so
+// our trusted providers see the models the catalog hides until their answer
+// key is active (hidden models plan): a flock machine's node token, else the
+// API key (a worker's join code during setup); empty for a placeholder.
+func (c *Config) CatalogCredential() string {
+	if t := strings.TrimSpace(c.Provider.NodeToken); t != "" {
+		return t
+	}
+	if c.HasAPIKey() {
+		return strings.TrimSpace(c.Provider.APIKey)
+	}
+	return ""
+}
+
 // HasAPIKey reports whether api_key is set to a real value.
 func (c *Config) HasAPIKey() bool {
 	k := strings.TrimSpace(c.Provider.APIKey)

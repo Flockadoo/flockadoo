@@ -23,7 +23,7 @@ type startFitDeps struct {
 func realStartFit(ctx context.Context, cfg *config.Config, orphans []engine.Orphan) error {
 	return startFitWith(ctx, cfg, orphans, startFitDeps{
 		catalog: func(ctx context.Context, cfg *config.Config) (verify.CatalogEntry, bool, error) {
-			c := verify.NewCatalog(cfg.Provider.URL, cfg.PlatformType())
+			c := verify.NewCatalog(cfg.Provider.URL, cfg.PlatformType(), cfg.CatalogCredential())
 			if err := c.Refresh(ctx); err != nil {
 				return verify.CatalogEntry{}, false, err
 			}

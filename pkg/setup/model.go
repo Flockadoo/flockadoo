@@ -94,7 +94,7 @@ func RunModel(ctx context.Context, args []string, s Streams) error {
 	if warning != "" {
 		_, _ = fmt.Fprintln(s.Err, "Warning: "+warning)
 	}
-	catalog := verify.NewCatalog(cfg.Provider.URL, cfg.PlatformType())
+	catalog := verify.NewCatalog(cfg.Provider.URL, cfg.PlatformType(), cfg.CatalogCredential())
 	loaded := false
 	load := func(ctx context.Context) error {
 		if loaded {

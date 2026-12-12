@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.52.0] - 2026-12-12
+
+- The client sends its credential with its model catalog requests (a Team Flock machine's node token, otherwise its provider API key or join code), so the platform can show a model that has no answer key yet only to the providers that make and check those keys. Other providers will no longer see such a model until it can earn. A catalog request without a credential still works as before.
+
 ## [0.51.1] - 2026-12-08
 
 - A Team Flock worker that is stopped normally (Ctrl-C, `systemctl stop`) tells the server on its way out, so its flock shows red at once instead of seven or more minutes later. A worker that crashes or loses power is still found by the server's check of silent machines, which now runs every minute.

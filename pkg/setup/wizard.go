@@ -121,7 +121,7 @@ func Execute(opts Options, io Streams) error {
 
 	var entry verify.CatalogEntry
 	if plan.Role == "master" || plan.Role == "worker" {
-		entry = flockEntry(opts, kind, platformURL, plan, io)
+		entry = flockEntry(opts, kind, platformURL, cfg.CatalogCredential(), plan, io)
 		cfg.Provider.Model = entry.Alias
 	} else {
 		entry, err = applyModel(cfg, opts, kind, platformURL, io)
@@ -363,7 +363,7 @@ func modelLabel(plan flockSettings) string {
 	return name + " (" + alias + ")"
 }
 
-func flockEntry(opts Options, kind engine.Kind, platformURL string, plan flockSettings, io Streams) verify.CatalogEntry {
+func flockEntry(opts Options, kind engine.Kind, platformURL, credential string, plan flockSettings, io Streams) verify.CatalogEntry {
 	fallback := verify.CatalogEntry{Alias: plan.Model, ServiceType: "vllm"}
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second) //nolint:forbidigo // the wizard has no caller context yet (CLU-4, item K1)
 	defer cancel()
@@ -374,7 +374,7 @@ func flockEntry(opts Options, kind engine.Kind, platformURL string, plan flockSe
 	} else {
 		err = SpinWhile(io.Out, "Loading the flock's model", func() error {
 			var fetchErr error
-			entries, fetchErr = compat.FetchCatalog(ctx, platformURL, engine.CatalogType(kind))
+			entries, fetchErr = compat.FetchCatalog(ctx, platformURL, engine.CatalogType(kind), credential)
 			return fetchErr
 		})
 	}
@@ -403,7 +403,7 @@ func applyModel(cfg *config.Config, opts Options, kind engine.Kind, platformURL 
 		msg := fmt.Sprintf("Fetching approved models from %s", platformURL)
 		err = SpinWhile(io.Out, msg, func() error {
 			var fetchErr error
-			entries, fetchErr = compat.FetchCatalog(ctx, platformURL, engine.CatalogType(kind))
+			entries, fetchErr = compat.FetchCatalog(ctx, platformURL, engine.CatalogType(kind), cfg.CatalogCredential())
 			return fetchErr
 		})
 		if err == nil {

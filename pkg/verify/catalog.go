@@ -18,17 +18,21 @@ import (
 type Catalog struct {
 	baseURL     string
 	serviceType string
+	credential  string // sent as a bearer token when set (hidden models plan)
 	client      *http.Client
 
 	mu      sync.RWMutex
 	entries map[string]CatalogEntry // alias -> entry
 }
 
-// NewCatalog creates a catalog client.
-func NewCatalog(baseURL, serviceType string) *Catalog {
+// NewCatalog creates a catalog client. credential (config's
+// CatalogCredential) lets a trusted provider see models hidden until their
+// answer key is active; empty asks anonymously.
+func NewCatalog(baseURL, serviceType, credential string) *Catalog {
 	return &Catalog{
 		baseURL:     stringsTrimRightSlash(baseURL),
 		serviceType: serviceType,
+		credential:  credential,
 		client:      nodeapi.NewHTTPClient(30 * time.Second),
 		entries:     make(map[string]CatalogEntry),
 	}
@@ -40,6 +44,9 @@ func (c *Catalog) Refresh(ctx context.Context) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
+	}
+	if c.credential != "" {
+		req.Header.Set("Authorization", "Bearer "+c.credential)
 	}
 
 	resp, err := c.client.Do(req)

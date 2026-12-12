@@ -123,7 +123,7 @@ func loadEntries(ctx context.Context, opts Options) ([]verify.CatalogEntry, erro
 	if opts.OfflineCatalog != "" {
 		return LoadOfflineCatalog(opts.OfflineCatalog, opts.ProviderType)
 	}
-	return FetchCatalog(ctx, opts.CatalogURL, opts.ProviderType)
+	return FetchCatalog(ctx, opts.CatalogURL, opts.ProviderType, "")
 }
 
 // scoreEntriesForHost scores each row for the engine that would serve it on
