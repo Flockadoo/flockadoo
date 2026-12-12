@@ -46,7 +46,7 @@ func snapshotWorld(t *testing.T, tokenizer string) (hub string) {
 
 func catalogFor(t *testing.T, url string) *Catalog {
 	t.Helper()
-	cat := NewCatalog(url, "vllm")
+	cat := NewCatalog(url, "vllm", "")
 	if err := cat.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}

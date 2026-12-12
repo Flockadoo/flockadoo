@@ -271,7 +271,7 @@ func main() {
 			fmt.Fprintln(os.Stderr, "Warning: "+warning)
 		}
 	}
-	catalog := verify.NewCatalog(cfg.Provider.URL, cfg.PlatformType())
+	catalog := verify.NewCatalog(cfg.Provider.URL, cfg.PlatformType(), cfg.CatalogCredential())
 	var modelVerifier *verify.Verifier
 	if !cfg.EnrolledWorker() {
 		if err := catalog.Refresh(ctx); err != nil {

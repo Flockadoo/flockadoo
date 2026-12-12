@@ -137,7 +137,7 @@ func startRevision(configPath string, out io.Writer) func(ctx context.Context, c
 		}
 		return ensureRevision(ctx, cfg, revisionDeps{
 			Catalog: func(ctx context.Context) (verify.CatalogEntry, bool, error) {
-				c := verify.NewCatalog(cfg.Provider.URL, cfg.PlatformType())
+				c := verify.NewCatalog(cfg.Provider.URL, cfg.PlatformType(), cfg.CatalogCredential())
 				if err := c.Refresh(ctx); err != nil {
 					return verify.CatalogEntry{}, false, err
 				}

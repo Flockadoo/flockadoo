@@ -19,8 +19,10 @@ import (
 const defaultCatalogURL = "https://core.flockadoo.ai"
 
 // FetchCatalog loads approved builds from the public Flockadoo catalog.
-// When providerType is empty, the vLLM catalog is fetched.
-func FetchCatalog(ctx context.Context, catalogURL, providerType string) ([]verify.CatalogEntry, error) {
+// When providerType is empty, the vLLM catalog is fetched. credential (config's
+// CatalogCredential) lets a trusted provider see models hidden until their
+// answer key is active; empty asks anonymously.
+func FetchCatalog(ctx context.Context, catalogURL, providerType, credential string) ([]verify.CatalogEntry, error) {
 	base := strings.TrimRight(catalogURL, "/")
 	if base == "" {
 		base = defaultCatalogURL
@@ -36,7 +38,7 @@ func FetchCatalog(ctx context.Context, catalogURL, providerType string) ([]verif
 	seen := map[string]struct{}{}
 
 	for _, st := range types {
-		entries, err := fetchCatalogOnce(ctx, client, base, st)
+		entries, err := fetchCatalogOnce(ctx, client, base, st, credential)
 		if err != nil {
 			return nil, err
 		}
@@ -52,7 +54,7 @@ func FetchCatalog(ctx context.Context, catalogURL, providerType string) ([]verif
 	return all, nil
 }
 
-func fetchCatalogOnce(ctx context.Context, client *http.Client, base, serviceType string) ([]verify.CatalogEntry, error) {
+func fetchCatalogOnce(ctx context.Context, client *http.Client, base, serviceType, credential string) ([]verify.CatalogEntry, error) {
 	url := fmt.Sprintf("%s/api/models/approved-builds", base)
 	if serviceType != "" {
 		url += "?service_type=" + serviceType
@@ -60,6 +62,9 @@ func fetchCatalogOnce(ctx context.Context, client *http.Client, base, serviceTyp
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
+	}
+	if credential != "" {
+		req.Header.Set("Authorization", "Bearer "+credential)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
