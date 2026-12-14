@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/Flockadoo/flockadoo/internal/config"
 	"github.com/Flockadoo/flockadoo/pkg/compat"
 	"github.com/Flockadoo/flockadoo/pkg/engine"
 )
@@ -24,8 +23,8 @@ var countGPUs = func(ctx context.Context) int {
 // (rented trusted provider plan, TW0): unasked, vLLM uses one. A saved command
 // (a flock's, built by the server) is left as it is. vLLM refuses to start
 // when the model's attention heads do not divide by the count.
-func withTensorParallel(spec engine.Spec, kind engine.Kind, cfg *config.Config, gpus int) engine.Spec {
-	if kind != engine.KindVLLM || gpus < 2 || len(cfg.Provider.EngineArgs) > 0 {
+func withTensorParallel(spec engine.Spec, kind engine.Kind, gpus int) engine.Spec {
+	if kind != engine.KindVLLM || gpus < 2 {
 		return spec
 	}
 	spec.Args = append(slices.Clone(spec.Args), "--tensor-parallel-size", strconv.Itoa(gpus))

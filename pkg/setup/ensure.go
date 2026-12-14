@@ -160,7 +160,7 @@ func ensureOnStartWith(ctx context.Context, cfg *config.Config, io Streams, inte
 		// The memory share is chosen from the memory free right before the start (E2).
 		return engine.StartAndWait(ctx, cfg, cfg.Logging.LogDir, func(kind engine.Kind, spec *engine.Spec) {
 			choice := chooseShare(ctx, cfg, kind, spec.Args)
-			*spec = withTensorParallel(withShare(*spec, choice), kind, cfg, countGPUs(ctx))
+			*spec = withTensorParallel(withShare(*spec, choice), kind, countGPUs(ctx))
 			if report != nil {
 				report.MemoryShare = choice
 			}

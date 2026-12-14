@@ -586,7 +586,7 @@ func maybeStart(kind engine.Kind, spec engine.Spec, cfg *config.Config, opts Opt
 
 	// The memory share is chosen from the memory free right before the start (E2).
 	share := chooseShare(startCtx, cfg, kind, spec.Args)
-	spec = withTensorParallel(withShare(spec, share), kind, cfg, countGPUs(startCtx))
+	spec = withTensorParallel(withShare(spec, share), kind, countGPUs(startCtx))
 	if note := share.Note(); note != "" {
 		_, _ = fmt.Fprintf(io.Out, "vLLM memory share: %s.\n", note)
 	}

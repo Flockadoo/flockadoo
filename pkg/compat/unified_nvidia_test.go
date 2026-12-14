@@ -172,3 +172,21 @@ func TestTheReportCallsAGB10NVIDIAUnifiedMemory(t *testing.T) {
 		t.Errorf("report:\n%s\nwant the free memory", out)
 	}
 }
+
+// Rented trusted provider plan, review of TW0, finding 3: vLLM is split only
+// across GPUs of one kind. A 4090 beside a smaller card is marked mixed; two
+// H200s are not.
+func TestMixedGPUsAreMarked(t *testing.T) {
+	for csv, mixed := range map[string]bool{
+		"NVIDIA GeForce RTX 4090, 550.54.15, 24564, 1024, 23540, GPU-1\nNVIDIA GeForce RTX 3060, 550.54.15, 12288, 0, 12288, GPU-2\n": true,
+		"NVIDIA H200, 550.54.15, 143771, 0, 143771, GPU-1\nNVIDIA H200, 550.54.15, 143771, 0, 143771, GPU-2\n":                         false,
+	} {
+		hw := &Hardware{OS: "linux"}
+		if err := nvidiaHardware(hw, csv, "12.4", gb10Mem); err != nil {
+			t.Fatal(err)
+		}
+		if hw.GPUCount != 2 || hw.MixedGPUs != mixed {
+			t.Errorf("%q: count %d mixed %v, want 2 and %v", csv, hw.GPUCount, hw.MixedGPUs, mixed)
+		}
+	}
+}
