@@ -2,7 +2,7 @@
 
 ## [0.53.0] - 2026-12-14
 
-- On a machine with two or more NVIDIA GPUs of the same kind, the client starts vLLM with `--tensor-parallel-size`, so one model is split across them. Before, vLLM used one GPU, and a model larger than one GPU's memory could not start. The size is 2 on two or three GPUs and 4 on four or more, a size every listed model accepts. Setup prints `vLLM split across N GPUs.` A Team Flock's command, a command that sets `--tensor-parallel-size` or `CUDA_VISIBLE_DEVICES` itself, mixed GPUs, a single GPU, vLLM Metal and llama.cpp are unchanged. To keep vLLM on one GPU, add `--tensor-parallel-size 1` to `engine_args`.
+- On a machine with two or more NVIDIA GPUs of the same kind, the client starts vLLM with `--tensor-parallel-size`, so one model is split across them. Before, vLLM used one GPU, and a model larger than one GPU's memory could not start. The size is 2 on two or three GPUs and 4 on four or more, a size every listed model accepts. Setup prints `vLLM split across N GPUs.` A Team Flock's command, a command that sets `--tensor-parallel-size` or `CUDA_VISIBLE_DEVICES` itself, mixed GPUs, a single GPU, vLLM Metal and llama.cpp are unchanged. To keep vLLM on one GPU, add `--tensor-parallel-size 1` to `engine_args`; `flockadoo setup` rewrites `engine_args`, so add it again after running setup.
 
 ## [0.52.0] - 2026-12-12
 
