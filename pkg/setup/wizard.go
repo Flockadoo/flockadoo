@@ -590,6 +590,9 @@ func maybeStart(kind engine.Kind, spec engine.Spec, cfg *config.Config, opts Opt
 	if note := share.Note(); note != "" {
 		_, _ = fmt.Fprintf(io.Out, "vLLM memory share: %s.\n", note)
 	}
+	if note := tensorParallelNote(spec); note != "" {
+		_, _ = fmt.Fprintln(io.Out, note)
+	}
 	_, _ = fmt.Fprintf(io.Out, "Starting %s...\n", kind)
 	logPath := engine.LogPath(cfg.Logging.LogDir)
 	offset := engine.LogOffset(logPath)

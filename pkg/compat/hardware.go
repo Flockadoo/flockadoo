@@ -273,6 +273,9 @@ func nvidiaHardware(hw *Hardware, csv, cudaVersion string, mem func() (memInfo, 
 	hw.DriverVersion = best.driver
 	hw.CUDAVersion = cudaVersion
 	hw.GPUCount = len(gpus)
+	for _, g := range gpus {
+		hw.MixedGPUs = hw.MixedGPUs || g.name != best.name || g.total != best.total
+	}
 	hw.MemoryKind = MemoryVRAM
 	hw.UnifiedMemory = false
 	hw.MemoryTotalBytes = best.total
