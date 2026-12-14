@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.53.0] - 2026-12-14
+
+- On a machine with more than one NVIDIA GPU, the client starts vLLM with `--tensor-parallel-size` set to the number of GPUs, so one model is split across all of them. Before, vLLM used one GPU, and a model larger than one GPU's memory could not start. A Team Flock's command, a single GPU, vLLM Metal and llama.cpp are unchanged. vLLM refuses to start when the model's attention heads do not divide by the GPU count (2, 4 and 8 suit the models we list).
+
 ## [0.52.0] - 2026-12-12
 
 - The client sends its credential with its model catalog requests (a Team Flock machine's node token, otherwise its provider API key or join code), so the platform can show a model that has no answer key yet only to the providers that make and check those keys. Other providers will no longer see such a model until it can earn. A catalog request without a credential still works as before.
