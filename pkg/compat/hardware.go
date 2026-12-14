@@ -32,6 +32,7 @@ type Hardware struct {
 	DriverVersion    string     `json:"driver_version,omitempty"`
 	CUDAVersion      string     `json:"cuda_version,omitempty"`
 	GPUCount         int        `json:"gpu_count"`
+	MixedGPUs        bool       `json:"mixed_gpus,omitempty"`
 	MemoryKind       MemoryKind `json:"memory_kind"`
 	MemoryTotalBytes int64      `json:"memory_total_bytes"`
 	MemoryFreeBytes  int64      `json:"memory_free_bytes"`
@@ -272,6 +273,9 @@ func nvidiaHardware(hw *Hardware, csv, cudaVersion string, mem func() (memInfo, 
 	hw.DriverVersion = best.driver
 	hw.CUDAVersion = cudaVersion
 	hw.GPUCount = len(gpus)
+	for _, g := range gpus {
+		hw.MixedGPUs = hw.MixedGPUs || g.name != best.name || g.total != best.total
+	}
 	hw.MemoryKind = MemoryVRAM
 	hw.UnifiedMemory = false
 	hw.MemoryTotalBytes = best.total

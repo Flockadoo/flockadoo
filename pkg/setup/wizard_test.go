@@ -23,6 +23,8 @@ func TestMain(m *testing.M) {
 	checkStartFit = func(context.Context, *config.Config, []engine.Orphan) error { return nil }
 	// No test reads the machine's memory to choose a memory share.
 	chooseShare = func(context.Context, *config.Config, engine.Kind, []string) ShareChoice { return ShareChoice{} }
+	// Nor its GPUs to split vLLM across them.
+	countGPUs = func(context.Context) int { return 0 }
 	flockPlan = func(*config.Config) (flockSettings, error) {
 		return flockSettings{Role: "single"}, nil
 	}

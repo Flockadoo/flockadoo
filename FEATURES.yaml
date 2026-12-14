@@ -71,8 +71,8 @@ features:
 
   - name: Engine install and start
     entry: engine.Install, engine.StartAndWait, setup.EnsureOnStart
-    code: [pkg/engine/install.go, pkg/engine/uv.go, pkg/engine/uv.json, pkg/engine/install_llama.go, pkg/engine/llama_pin.go, pkg/engine/llamacpp.json, pkg/engine/start.go, pkg/engine/detect.go, pkg/engine/health.go, pkg/engine/ensure.go, pkg/engine/pin.go, pkg/engine/kind.go, pkg/engine/minversion.go, pkg/setup/ensure.go, pkg/setup/revision.go, pkg/engine/orphans.go, pkg/engine/orphans_unix.go, pkg/engine/orphans_windows.go, pkg/setup/orphans.go, pkg/engine/memory.go, pkg/setup/startfit.go, pkg/engine/share.go, pkg/setup/share.go]
-    tests: [pkg/engine/*_test.go, pkg/setup/ensure_test.go, pkg/setup/revision_test.go, pkg/setup/orphans_test.go, pkg/setup/startfit_test.go, pkg/setup/share_test.go, pkg/setup/share_unix_test.go, pkg/setup/start_report_test.go, cmd/engine_version_test.go, pkg/engine/metal_test.go, pkg/engine/enginelog_test.go]
+    code: [pkg/engine/install.go, pkg/engine/uv.go, pkg/engine/uv.json, pkg/engine/install_llama.go, pkg/engine/llama_pin.go, pkg/engine/llamacpp.json, pkg/engine/start.go, pkg/engine/detect.go, pkg/engine/health.go, pkg/engine/ensure.go, pkg/engine/pin.go, pkg/engine/kind.go, pkg/engine/minversion.go, pkg/setup/ensure.go, pkg/setup/revision.go, pkg/engine/orphans.go, pkg/engine/orphans_unix.go, pkg/engine/orphans_windows.go, pkg/setup/orphans.go, pkg/engine/memory.go, pkg/setup/startfit.go, pkg/engine/share.go, pkg/setup/share.go, pkg/setup/tensor_parallel.go]
+    tests: [pkg/engine/*_test.go, pkg/setup/ensure_test.go, pkg/setup/revision_test.go, pkg/setup/orphans_test.go, pkg/setup/startfit_test.go, pkg/setup/share_test.go, pkg/setup/share_unix_test.go, pkg/setup/tensor_parallel_test.go, pkg/setup/start_report_test.go, cmd/engine_version_test.go, pkg/engine/metal_test.go, pkg/engine/enginelog_test.go]
     invariants: [I10]
 
   - name: Model download
