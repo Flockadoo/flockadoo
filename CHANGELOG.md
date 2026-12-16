@@ -2,7 +2,7 @@
 
 ## [0.53.1] - 2026-12-16
 
-- vLLM installed by the client (in `~/.venv-vllm`, or `~/.venv-vllm-metal` on a Mac) now starts with that environment's tools on its `PATH`, as activating the environment would. On two or more GPUs, vLLM 0.35 runs `ninja`, installed beside it, to build a kernel at start, and stopped with `No such file or directory: 'ninja'`, so a model split across GPUs never started. An engine you installed yourself keeps the `PATH` it had.
+- vLLM installed by the client (in `~/.venv-vllm`, or `~/.venv-vllm-metal` on a Mac) now starts with that environment's tools on its `PATH`, as activating the environment would. On two or more GPUs, vLLM 0.35 runs `ninja`, installed beside it, to build a kernel at start, and stopped with `No such file or directory: 'ninja'`, so a model split across GPUs never started. An engine outside a virtual environment keeps the `PATH` it had.
 
 ## [0.53.0] - 2026-12-14
 
