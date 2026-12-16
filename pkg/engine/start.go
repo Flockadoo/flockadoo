@@ -5,6 +5,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -53,6 +55,12 @@ func StartDetached(spec Spec, logPath string) (<-chan error, error) {
 	if len(spec.Env) > 0 {
 		cmd.Env = append(os.Environ(), spec.Env...)
 	}
+	if dir := venvBin(spec.Bin); dir != "" {
+		if cmd.Env == nil {
+			cmd.Env = os.Environ()
+		}
+		cmd.Env = pathFirst(cmd.Env, dir)
+	}
 	detach(cmd)
 	if err := cmd.Start(); err != nil {
 		_ = logFile.Close()
@@ -66,4 +74,35 @@ func StartDetached(spec Spec, logPath string) (<-chan error, error) {
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
 	return exited, nil
+}
+
+// venvBin is the directory of an engine run from a virtual environment (an
+// absolute path whose directory's parent holds pyvenv.cfg, as ~/.venv-vllm's
+// does), or "". The engine is run by its full path, not activated, so the tools
+// installed beside it (vLLM 0.35 on two GPUs runs ninja) are on its PATH only
+// if the client puts them there.
+func venvBin(bin string) string {
+	if !filepath.IsAbs(bin) {
+		return ""
+	}
+	dir := filepath.Dir(bin)
+	if !fileExists(filepath.Join(filepath.Dir(dir), "pyvenv.cfg")) {
+		return ""
+	}
+	return dir
+}
+
+// pathFirst is env with dir first on its PATH, as activating the venv would
+// put it: the entry is changed in place whatever its case (Windows spells it
+// Path), and added when env has none. os/exec keeps the last of a repeated key
+// (a PATH in engine_env comes after the client's own), so the last is changed.
+func pathFirst(env []string, dir string) []string {
+	out := slices.Clone(env)
+	for i := len(out) - 1; i >= 0; i-- {
+		if k, v, ok := strings.Cut(out[i], "="); ok && strings.EqualFold(k, "PATH") {
+			out[i] = k + "=" + dir + string(os.PathListSeparator) + v
+			return out
+		}
+	}
+	return append(out, "PATH="+dir)
 }
