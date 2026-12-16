@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.53.1] - 2026-12-16
+
+- vLLM installed by the client (in `~/.venv-vllm`, or `~/.venv-vllm-metal` on a Mac) now starts with that environment's tools on its `PATH`, as activating the environment would. On two or more GPUs, vLLM 0.35 runs `ninja`, installed beside it, to build a kernel at start, and stopped with `No such file or directory: 'ninja'`, so a model split across GPUs never started. An engine you installed yourself keeps the `PATH` it had.
+
 ## [0.53.0] - 2026-12-14
 
 - On a machine with two or more NVIDIA GPUs of the same kind, the client starts vLLM with `--tensor-parallel-size`, so one model is split across them. Before, vLLM used one GPU, and a model larger than one GPU's memory could not start. The size is 2 on two or three GPUs and 4 on four or more, a size every listed model accepts. Setup prints `vLLM split across N GPUs.` A Team Flock's command, a command that sets `--tensor-parallel-size` or `CUDA_VISIBLE_DEVICES` itself, mixed GPUs, a single GPU, vLLM Metal and llama.cpp are unchanged. To keep vLLM on one GPU, add `--tensor-parallel-size 1` to `engine_args`; `flockadoo setup` rewrites `engine_args`, so add it again after running setup.

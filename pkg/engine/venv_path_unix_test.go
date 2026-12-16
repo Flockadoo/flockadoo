@@ -96,3 +96,22 @@ func TestAnEngineOutsideAVenvKeepsItsPath(t *testing.T) {
 		t.Errorf("an engine outside a venv ran a tool it should not find:\n%s", out)
 	}
 }
+
+// The PATH entry is replaced in place, whatever its case (Windows spells it
+// Path), and added when the environment has none.
+func TestThePathIsPrefixedOnce(t *testing.T) {
+	sep := string(os.PathListSeparator)
+	for _, c := range []struct {
+		env  []string
+		want []string
+	}{
+		{[]string{"A=1", "PATH=/usr/bin", "B=2"}, []string{"A=1", "PATH=/venv/bin" + sep + "/usr/bin", "B=2"}},
+		{[]string{"Path=C:\\Windows"}, []string{"Path=/venv/bin" + sep + "C:\\Windows"}},
+		{[]string{"A=1"}, []string{"A=1", "PATH=/venv/bin"}},
+	} {
+		got := pathFirst(c.env, "/venv/bin")
+		if strings.Join(got, "|") != strings.Join(c.want, "|") {
+			t.Errorf("pathFirst(%v) = %v, want %v", c.env, got, c.want)
+		}
+	}
+}
