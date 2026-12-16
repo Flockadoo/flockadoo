@@ -33,14 +33,14 @@ func fakeEngine(t *testing.T, dir string, venv bool) string {
 	}
 	engine := filepath.Join(bin, "vllm")
 	script := "#!/bin/sh\necho \"PATH=$PATH\"\necho \"EXTRA=$FLOCKADOO_TEST_EXTRA\"\n" + venvTool + " && echo TOOL-RAN\n"
-	if err := os.WriteFile(engine, []byte(script), 0o755); err != nil { //nolint:gosec // a test engine script must be executable
+	if err := os.WriteFile(engine, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if venv {
 		if err := os.WriteFile(filepath.Join(dir, "pyvenv.cfg"), []byte("home = /usr/bin\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(bin, venvTool), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil { //nolint:gosec // a test tool must be executable
+		if err := os.WriteFile(filepath.Join(bin, venvTool), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -56,7 +56,8 @@ func startAndRead(t *testing.T, spec Spec) string {
 		t.Fatal(err)
 	}
 	select {
-	case <-exited:
+	case err := <-exited:
+		_ = err // an engine outside a venv exits non-zero; the log says why
 	case <-time.After(20 * time.Second):
 		t.Fatal("the test engine did not exit")
 	}
