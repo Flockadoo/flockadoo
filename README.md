@@ -8,7 +8,6 @@
 <br>
 
 [![release](https://img.shields.io/github/v/release/Flockadoo/flockadoo?style=for-the-badge&labelColor=2b2f2a&color=d7fd52)](https://github.com/Flockadoo/flockadoo/releases/latest)
-[![ci](https://img.shields.io/github/actions/workflow/status/Flockadoo/flockadoo/ci.yml?branch=main&label=ci&style=for-the-badge&labelColor=2b2f2a)](https://github.com/Flockadoo/flockadoo/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-BUSL--1.1-d7fd52?style=for-the-badge&labelColor=2b2f2a)](LICENSE)
 [![go](https://img.shields.io/github/go-mod/go-version/Flockadoo/flockadoo?label=go&style=for-the-badge&labelColor=2b2f2a&color=d7fd52)](go.mod)
 [![security](https://img.shields.io/badge/security-policy-d7fd52?style=for-the-badge&labelColor=2b2f2a)](SECURITY.md)
