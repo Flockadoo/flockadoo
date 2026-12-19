@@ -8,6 +8,8 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/Flockadoo/flockadoo/internal/config"
 	"github.com/Flockadoo/flockadoo/internal/hfget"
@@ -29,8 +31,9 @@ type revisionDeps struct {
 }
 
 var (
-	ggufShard = regexp.MustCompile(`-\d{5}-of-\d{5}\.gguf$`)
-	fullSHA   = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	ggufShard      = regexp.MustCompile(`-\d{5}-of-\d{5}\.gguf$`)
+	ggufShardParts = regexp.MustCompile(`^(.*)-(\d{5})-of-(\d{5})\.gguf$`)
+	fullSHA        = regexp.MustCompile(`^[0-9a-f]{40}$`)
 )
 
 // ensureRevision picks the commit to serve before an engine starts, downloads
@@ -97,14 +100,39 @@ func ensureRevision(ctx context.Context, cfg *config.Config, d revisionDeps) err
 }
 
 // revisionCached reports whether repo's snapshot at sha is in hub, with its
-// GGUF file when it has one.
+// GGUF file when it has one. A split GGUF is cached only when every shard is:
+// llama.cpp loads the set from the first shard, and the previous client left
+// only that shard on disk.
 func revisionCached(hub, repo, sha, file string) bool {
-	p := filepath.Join(hub, verify.HFRepoToCacheDir(repo), "snapshots", sha)
-	if file != "" {
-		p = filepath.Join(p, filepath.FromSlash(file))
+	snap := filepath.Join(hub, verify.HFRepoToCacheDir(repo), "snapshots", sha)
+	if strings.TrimSpace(file) == "" {
+		_, err := os.Stat(snap)
+		return err == nil
 	}
-	_, err := os.Stat(p)
-	return err == nil
+	for _, name := range ggufFiles(file) {
+		if _, err := os.Stat(filepath.Join(snap, filepath.FromSlash(name))); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// ggufFiles is the catalog file, or every shard when that file names one of a set.
+func ggufFiles(file string) []string {
+	slash := filepath.ToSlash(strings.TrimSpace(file))
+	m := ggufShardParts.FindStringSubmatch(slash)
+	if m == nil {
+		return []string{file}
+	}
+	n, err := strconv.Atoi(m[3])
+	if err != nil || n < 1 {
+		return []string{file}
+	}
+	files := make([]string, n)
+	for i := 1; i <= n; i++ {
+		files[i-1] = fmt.Sprintf("%s-%05d-of-%s.gguf", m[1], i, m[3])
+	}
+	return files
 }
 
 func ggufOf(r verify.CatalogRevision) string {
