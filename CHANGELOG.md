@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.53.2] - 2026-12-19
+
+- llama.cpp installed by the client on Windows and macOS is now build b13501 (it was b11770, from October). Newer models need it: Muse Glimmer 1.5's support landed in llama.cpp on 2026-12-18. The serve flags the client passes are unchanged and each is in b13501. A llama.cpp you installed yourself, and Linux, where the client installs none, are unchanged.
+
 ## [0.53.1] - 2026-12-16
 
 - vLLM installed by the client (in `~/.venv-vllm`, or `~/.venv-vllm-metal` on a Mac) now starts with that environment's tools on its `PATH`, as activating the environment would. On two or more GPUs, vLLM 0.35 runs `ninja`, installed beside it, to build a kernel at start, and stopped with `No such file or directory: 'ninja'`, so a model split across GPUs never started. An engine outside a virtual environment keeps the `PATH` it had.
