@@ -3,6 +3,7 @@
 ## [0.53.2] - 2026-12-19
 
 - llama.cpp installed by the client on Windows and macOS is now build b13501 (it was b11770, from October). Newer models need it: Muse Glimmer 1.5's support landed in llama.cpp on 2026-12-18. The serve flags the client passes are unchanged and each is in b13501. A llama.cpp you installed yourself, and Linux, where the client installs none, are unchanged.
+- A llama.cpp model whose GGUF is split into shards (`name-00001-of-00003.gguf`), which full-precision files above about 25B parameters are, now works. The client downloads every shard, in a folder (unsloth's `BF16/`) or at the top of the repository, and verifies the whole set. Before, it fetched only the first shard, so llama.cpp could not load the model, and the model failed verification. A start or `flockadoo model download` after the old download fetches the missing shards.
 
 ## [0.53.1] - 2026-12-16
 
