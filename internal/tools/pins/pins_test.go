@@ -79,16 +79,30 @@ var uvNames = []string{
 	"uv-aarch64-apple-darwin.tar.gz", "uv-x86_64-pc-windows-msvc.zip",
 }
 
+// pinnedTag is the llama.cpp tag pinned today: repoCopy copies the real pin
+// file, so the fake must publish that release whatever the tag is.
+var pinnedTag = func() string {
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "pkg", "engine", "llamacpp.json"))
+	if err != nil {
+		panic(err)
+	}
+	var p struct{ Tag string }
+	if err := json.Unmarshal(data, &p); err != nil || p.Tag == "" {
+		panic(fmt.Sprintf("llamacpp.json has no tag: %v", err))
+	}
+	return p.Tag
+}()
+
 func newFake() *fakeGitHub {
 	f := &fakeGitHub{uvTag: "0.14.0", uvSums: map[string]string{}, uvFiles: map[string]string{}, llamaRels: map[string]map[string]string{}}
 	for i, n := range uvNames {
 		sum := hexOf("1234"[i])
 		f.uvSums[n], f.uvFiles[n] = sum, sum
 	}
-	f.llamaRels["b11770"] = map[string]string{
-		"llama-b11770-bin-win-cuda-12.4-x64.zip": hexOf('a'),
-		"cudart-llama-bin-win-cuda-12.4-x64.zip": hexOf('b'),
-		"llama-b11770-bin-macos-arm64.tar.gz":    hexOf('c'),
+	f.llamaRels[pinnedTag] = map[string]string{
+		"llama-" + pinnedTag + "-bin-win-cuda-12.4-x64.zip": hexOf('a'),
+		"cudart-llama-bin-win-cuda-12.4-x64.zip":            hexOf('b'),
+		"llama-" + pinnedTag + "-bin-macos-arm64.tar.gz":    hexOf('c'),
 	}
 	f.llamaRels["b12000"] = map[string]string{
 		"llama-b12000-bin-win-cuda-12.4-x64.zip": hexOf('d'),
@@ -161,10 +175,10 @@ func TestUpdateMovesEveryPinFromAgreeingSources(t *testing.T) {
 		}
 	}
 	llama := readPin(t, root, "pkg/engine/llamacpp.json")
-	if llama.Tag != "b11770" {
-		t.Errorf("llamacpp.json tag %q, want it kept at b11770", llama.Tag)
+	if llama.Tag != pinnedTag {
+		t.Errorf("llamacpp.json tag %q, want it kept at %s", llama.Tag, pinnedTag)
 	}
-	for n, sum := range f.llamaRels["b11770"] {
+	for n, sum := range f.llamaRels[pinnedTag] {
 		if llama.SHA256[n] != sum {
 			t.Errorf("llamacpp.json %s = %s, want %s", n, llama.SHA256[n], sum)
 		}
@@ -203,8 +217,8 @@ func TestADisagreementOrAGapChangesNothing(t *testing.T) {
 	for name, spoil := range map[string]func(f *fakeGitHub){
 		"uv .sha256 disagrees":      func(f *fakeGitHub) { f.uvFiles[uvNames[2]] = hexOf('9') },
 		"uv archive missing":        func(f *fakeGitHub) { delete(f.uvSums, uvNames[3]) },
-		"llama archive missing":     func(f *fakeGitHub) { delete(f.llamaRels["b11770"], "cudart-llama-bin-win-cuda-12.4-x64.zip") },
-		"llama digest not a sha256": func(f *fakeGitHub) { f.llamaRels["b11770"]["llama-b11770-bin-macos-arm64.tar.gz"] = "abc" },
+		"llama archive missing":     func(f *fakeGitHub) { delete(f.llamaRels[pinnedTag], "cudart-llama-bin-win-cuda-12.4-x64.zip") },
+		"llama digest not a sha256": func(f *fakeGitHub) { f.llamaRels[pinnedTag]["llama-"+pinnedTag+"-bin-macos-arm64.tar.gz"] = "abc" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFake()
