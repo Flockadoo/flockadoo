@@ -123,3 +123,20 @@ func TestMeasureGGUFInAFolderNamesFilesAsTheManifestDoes(t *testing.T) {
 		t.Fatalf("names = %v, want %v", names, want)
 	}
 }
+
+// A split file named by its first shard (the catalog's rule) is every shard.
+func TestMeasureGGUFNamedByItsFirstShardTakesEveryShard(t *testing.T) {
+	snap := t.TempDir()
+	writeFiles(t, snap,
+		"qwen2.5-7b-instruct-fp16-00001-of-00002.gguf",
+		"qwen2.5-7b-instruct-fp16-00002-of-00002.gguf",
+		"qwen2.5-7b-instruct-q4_k_m.gguf",
+	)
+	files, err := measureGGUF(snap, "Qwen/Qwen2.5-7B-Instruct-GGUF", "qwen2.5-7b-instruct-fp16-00001-of-00002.gguf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 2 || files[1].Name != "qwen2.5-7b-instruct-fp16-00002-of-00002.gguf" {
+		t.Fatalf("files = %+v", files)
+	}
+}
