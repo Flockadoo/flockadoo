@@ -88,11 +88,11 @@ func listGGUF(cacheDir, repo, ggufFile string) ([]manifestFile, error) {
 		if e.IsDir() || !wantedGGUF(e.Name(), prefix, ggufFile) {
 			continue
 		}
-		info, err := e.Info()
+		name := e.Name()
+		info, err := os.Stat(filepath.Join(listDir, name)) // follows the hub cache's link to the blob
 		if err != nil {
 			return nil, err
 		}
-		name := e.Name()
 		rel := name
 		if strings.HasPrefix(name, repoKey) {
 			rel = strings.TrimPrefix(name, repoKey)
