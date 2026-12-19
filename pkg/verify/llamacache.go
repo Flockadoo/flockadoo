@@ -2,7 +2,9 @@ package verify
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -69,7 +71,15 @@ func listGGUF(cacheDir, repo, ggufFile string) ([]manifestFile, error) {
 		return nil, err
 	}
 	repoKey := strings.ReplaceAll(strings.TrimSpace(repo), "/", "_") + "_"
-	entries, err := os.ReadDir(cacheDir)
+	// A hub snapshot keeps the file's folder (unsloth's BF16/), and the
+	// manifest names files with it.
+	listDir, relPrefix := cacheDir, ""
+	if dir := path.Dir(filepath.ToSlash(strings.TrimSpace(ggufFile))); dir != "." {
+		if st, err := os.Stat(filepath.Join(cacheDir, filepath.FromSlash(dir))); err == nil && st.IsDir() {
+			listDir, relPrefix = filepath.Join(cacheDir, filepath.FromSlash(dir)), dir+"/"
+		}
+	}
+	entries, err := os.ReadDir(listDir)
 	if err != nil {
 		return nil, fmt.Errorf("read llama.cpp cache: %w", err)
 	}
@@ -88,8 +98,8 @@ func listGGUF(cacheDir, repo, ggufFile string) ([]manifestFile, error) {
 			rel = strings.TrimPrefix(name, repoKey)
 		}
 		files = append(files, manifestFile{
-			rel:     rel,
-			abs:     filepath.Join(cacheDir, name),
+			rel:     relPrefix + rel,
+			abs:     filepath.Join(listDir, name),
 			size:    info.Size(),
 			modTime: info.ModTime().UnixNano(),
 		})
@@ -108,7 +118,11 @@ func wantedGGUF(name, prefix, ggufFile string) bool {
 	if base == filepath.Base(strings.TrimSpace(ggufFile)) {
 		return true
 	}
-	stem := strings.TrimSuffix(filepath.Base(strings.TrimSpace(ggufFile)), ".gguf")
+	want := filepath.Base(strings.TrimSpace(ggufFile))
+	stem := strings.TrimSuffix(want, ".gguf")
+	if m := ggufShardName.FindStringSubmatch(want); m != nil {
+		stem = m[1] // named by its first shard: every shard is the file
+	}
 	if m := ggufShardName.FindStringSubmatch(base); m != nil && m[1] == stem {
 		return true
 	}
@@ -173,17 +187,21 @@ func ggufSnapshot(cacheDir, revision string) (string, error) {
 	return "", fmt.Errorf("revision %s not found under %s", revision, cacheDir)
 }
 
+// dirHasGGUF looks in folders too: a split full-precision GGUF usually sits
+// in one (unsloth's BF16/).
 func dirHasGGUF(root string) bool {
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return false
-	}
-	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(strings.ToLower(e.Name()), ".gguf") {
-			return true
+	found := false
+	_ = filepath.WalkDir(root, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
 		}
-	}
-	return false
+		if !d.IsDir() && strings.HasSuffix(strings.ToLower(d.Name()), ".gguf") {
+			found = true
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return found
 }
 
 func ggufStats(cacheDir, repo, ggufFile string) (map[string]fileStat, error) {
