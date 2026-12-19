@@ -140,3 +140,20 @@ func TestMeasureGGUFNamedByItsFirstShardTakesEveryShard(t *testing.T) {
 		t.Fatalf("files = %+v", files)
 	}
 }
+
+// The hub cache stores each file as a link to its blob: the size reported is
+// the blob's, not the link's.
+func TestMeasureGGUFReportsTheLinkedFilesSize(t *testing.T) {
+	snap := t.TempDir()
+	writeFiles(t, snap, "blobs/abc")
+	if err := os.Symlink(filepath.Join(snap, "blobs", "abc"), filepath.Join(snap, "model.gguf")); err != nil {
+		t.Skip("symlinks unavailable: ", err) //nolint:forbidigo // Windows without developer mode cannot create symlinks
+	}
+	files, err := measureGGUF(snap, "org/m-GGUF", "model.gguf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || files[0].Size != int64(len("blobs/abc")) {
+		t.Fatalf("files = %+v, want one file of %d bytes", files, len("blobs/abc"))
+	}
+}
