@@ -156,6 +156,8 @@ func TestAGGUFDownloadIsLimitedToItsFile(t *testing.T) {
 	for _, tc := range []struct{ file, include string }{
 		{"gpt-oss-20b-MXFP4.gguf", "gpt-oss-20b-MXFP4.gguf"},
 		{"BF16/Qwen3.8-27B-BF16-00001-of-00002.gguf", "BF16/*"},
+		// A split file at the top of the repo: every shard, not only the first.
+		{"qwen2.5-7b-instruct-fp16-00001-of-00004.gguf", "qwen2.5-7b-instruct-fp16-*-of-*.gguf"},
 	} {
 		file := tc.file
 		w := newRevisionWorld(t, verify.CatalogRevision{ServiceType: "llama_cpp", HFRepo: "org/m-GGUF", HFRevision: curSHA, GGUFFile: &file, Status: "current"})

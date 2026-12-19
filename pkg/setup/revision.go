@@ -114,17 +114,20 @@ func ggufOf(r verify.CatalogRevision) string {
 	return *r.GGUFFile
 }
 
-// ggufInclude limits a GGUF download to its file, or to its folder when it is
-// one shard of several.
+// ggufInclude limits a GGUF download to its file, or to every shard when it is
+// one shard of several: its folder, or its shard set at the top of the repo.
 func ggufInclude(r verify.CatalogRevision) []string {
 	f := ggufOf(r)
 	if f == "" {
 		return nil
 	}
-	if dir := path.Dir(f); dir != "." && ggufShard.MatchString(f) {
+	if !ggufShard.MatchString(f) {
+		return []string{f}
+	}
+	if dir := path.Dir(f); dir != "." {
 		return []string{dir + "/*"}
 	}
-	return []string{f}
+	return []string{ggufShard.ReplaceAllString(f, "-*-of-*.gguf")}
 }
 
 // startRevision is ensureRevision with the client's own catalog, hub cache,
