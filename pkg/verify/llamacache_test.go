@@ -68,3 +68,58 @@ func TestResolveGGUFSnapshot(t *testing.T) {
 		t.Fatalf("snapshot = %s", got)
 	}
 }
+
+// writeFiles creates each named file, folders included, under root.
+func writeFiles(t *testing.T, root string, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		path := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Full-precision GGUFs above about 25B parameters are split and usually sit in
+// a folder (unsloth's BF16/): the snapshot holds no GGUF at its top level.
+func TestResolveGGUFSnapshotWithTheGGUFInAFolder(t *testing.T) {
+	hub := t.TempDir()
+	t.Setenv("HF_HUB_CACHE", hub)
+	repoDir := filepath.Join(hub, "models--unsloth--Qwen3-30B-A3B-Instruct-2507-GGUF")
+	snap := filepath.Join(repoDir, "snapshots", "eea7b2be")
+	writeFiles(t, snap, "BF16/Qwen3-30B-A3B-Instruct-2507-BF16-00001-of-00002.gguf")
+	got, err := resolveGGUFSnapshot("unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF", "eea7b2be")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != snap {
+		t.Fatalf("snapshot = %s, want %s", got, snap)
+	}
+}
+
+// The names reported must be the manifest's: relative to the snapshot, folder
+// included. Another folder's files and the top-level quants are not the build.
+func TestMeasureGGUFInAFolderNamesFilesAsTheManifestDoes(t *testing.T) {
+	snap := t.TempDir()
+	writeFiles(t, snap,
+		"BF16/Model-BF16-00001-of-00002.gguf",
+		"BF16/Model-BF16-00002-of-00002.gguf",
+		"F16/Model-F16-00001-of-00002.gguf",
+		"Model-Q4_K_M.gguf",
+	)
+	files, err := measureGGUF(snap, "org/Model-GGUF", "BF16/Model-BF16-00001-of-00002.gguf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, f := range files {
+		names = append(names, f.Name)
+	}
+	want := []string{"BF16/Model-BF16-00001-of-00002.gguf", "BF16/Model-BF16-00002-of-00002.gguf"}
+	if len(names) != len(want) || names[0] != want[0] || names[1] != want[1] {
+		t.Fatalf("names = %v, want %v", names, want)
+	}
+}
