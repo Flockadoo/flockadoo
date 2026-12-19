@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
-	"strings"
 
 	"github.com/Flockadoo/flockadoo/internal/config"
 	"github.com/Flockadoo/flockadoo/internal/hfget"
@@ -31,9 +30,8 @@ type revisionDeps struct {
 }
 
 var (
-	ggufShard      = regexp.MustCompile(`-\d{5}-of-\d{5}\.gguf$`)
-	ggufShardParts = regexp.MustCompile(`^(.*)-(\d{5})-of-(\d{5})\.gguf$`)
-	fullSHA        = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	ggufShard = regexp.MustCompile(`-\d{5}-of-(\d{5})\.gguf$`)
+	fullSHA   = regexp.MustCompile(`^[0-9a-f]{40}$`)
 )
 
 // ensureRevision picks the commit to serve before an engine starts, downloads
@@ -105,7 +103,7 @@ func ensureRevision(ctx context.Context, cfg *config.Config, d revisionDeps) err
 // only that shard on disk.
 func revisionCached(hub, repo, sha, file string) bool {
 	snap := filepath.Join(hub, verify.HFRepoToCacheDir(repo), "snapshots", sha)
-	if strings.TrimSpace(file) == "" {
+	if file == "" {
 		_, err := os.Stat(snap)
 		return err == nil
 	}
@@ -119,18 +117,18 @@ func revisionCached(hub, repo, sha, file string) bool {
 
 // ggufFiles is the catalog file, or every shard when that file names one of a set.
 func ggufFiles(file string) []string {
-	slash := filepath.ToSlash(strings.TrimSpace(file))
-	m := ggufShardParts.FindStringSubmatch(slash)
+	m := ggufShard.FindStringSubmatchIndex(file)
 	if m == nil {
 		return []string{file}
 	}
-	n, err := strconv.Atoi(m[3])
-	if err != nil || n < 1 {
+	of := file[m[2]:m[3]]
+	n, _ := strconv.Atoi(of) // five digits: never an error
+	if n < 1 {
 		return []string{file}
 	}
 	files := make([]string, n)
 	for i := 1; i <= n; i++ {
-		files[i-1] = fmt.Sprintf("%s-%05d-of-%s.gguf", m[1], i, m[3])
+		files[i-1] = fmt.Sprintf("%s-%05d-of-%s.gguf", file[:m[0]], i, of)
 	}
 	return files
 }
