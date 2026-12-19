@@ -176,6 +176,68 @@ func TestAGGUFDownloadIsLimitedToItsFile(t *testing.T) {
 	}
 }
 
+// A split GGUF is on disk only when every shard is. The previous client
+// downloaded only the first shard of a top-level set, so a start that sees
+// that shard must fetch the rest: llama.cpp cannot load the model without them.
+func TestASplitGGUFWithOnlyItsFirstShardIsDownloadedAgain(t *testing.T) {
+	for _, tc := range []struct {
+		file, include string
+		shards        []string
+	}{
+		{
+			file:    "qwen2.5-7b-instruct-fp16-00001-of-00004.gguf",
+			include: "qwen2.5-7b-instruct-fp16-*-of-*.gguf",
+			shards: []string{
+				"qwen2.5-7b-instruct-fp16-00001-of-00004.gguf",
+				"qwen2.5-7b-instruct-fp16-00002-of-00004.gguf",
+				"qwen2.5-7b-instruct-fp16-00003-of-00004.gguf",
+				"qwen2.5-7b-instruct-fp16-00004-of-00004.gguf",
+			},
+		},
+		{
+			file:    "BF16/Qwen3.8-27B-BF16-00001-of-00002.gguf",
+			include: "BF16/*",
+			shards: []string{
+				"BF16/Qwen3.8-27B-BF16-00001-of-00002.gguf",
+				"BF16/Qwen3.8-27B-BF16-00002-of-00002.gguf",
+			},
+		},
+	} {
+		file := tc.file
+		w := newRevisionWorld(t, verify.CatalogRevision{ServiceType: "llama_cpp", HFRepo: "org/m-GGUF", HFRevision: curSHA, GGUFFile: &file, Status: "current"})
+		w.cache(t, "org/m-GGUF", curSHA, file) // only the first shard
+		cfg := &config.Config{}
+		cfg.Provider.Engine = "llama_cpp"
+		cfg.Provider.Model = "org/m"
+		cfg.Provider.HFRevision = curSHA
+		cfg.Provider.HFRepo = "org/m-GGUF"
+		cfg.Provider.GGUFFile = file
+		if err := ensureRevision(t.Context(), cfg, w.deps()); err != nil {
+			t.Fatal(err)
+		}
+		if len(w.downloads) != 1 || !slices.Equal(w.downloads[0], []string{"org/m-GGUF", curSHA, tc.include}) {
+			t.Errorf("%s: downloads %v, want the missing shards (%s)", tc.file, w.downloads, tc.include)
+		}
+
+		w = newRevisionWorld(t, verify.CatalogRevision{ServiceType: "llama_cpp", HFRepo: "org/m-GGUF", HFRevision: curSHA, GGUFFile: &file, Status: "current"})
+		for _, shard := range tc.shards {
+			w.cache(t, "org/m-GGUF", curSHA, shard)
+		}
+		cfg = &config.Config{}
+		cfg.Provider.Engine = "llama_cpp"
+		cfg.Provider.Model = "org/m"
+		cfg.Provider.HFRevision = curSHA
+		cfg.Provider.HFRepo = "org/m-GGUF"
+		cfg.Provider.GGUFFile = file
+		if err := ensureRevision(t.Context(), cfg, w.deps()); err != nil {
+			t.Fatal(err)
+		}
+		if len(w.downloads) != 0 {
+			t.Errorf("%s: downloaded %v although every shard is cached", tc.file, w.downloads)
+		}
+	}
+}
+
 // Without the catalog the client serves what is configured; a failed
 // download stops the start, since the engine has no model to serve.
 func TestWithoutTheCatalogTheConfiguredCommitIsServed(t *testing.T) {

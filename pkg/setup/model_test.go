@@ -155,6 +155,27 @@ func TestModelDownloadOfACachedCommitIsRememberedNotFetched(t *testing.T) {
 	}
 }
 
+// `flockadoo model download` is how an operator fetches a commit again. A
+// split GGUF with only its first shard is not that commit: llama.cpp needs
+// every shard, so the download must run.
+func TestModelDownloadFetchesTheMissingShardsOfASplitGGUF(t *testing.T) {
+	file := "qwen2.5-7b-instruct-fp16-00001-of-00004.gguf"
+	w := newModelWorld(t)
+	w.entries["org/m"] = verify.CatalogEntry{Alias: "org/m", Revisions: []verify.CatalogRevision{
+		{ServiceType: "llama_cpp", HFRepo: "org/m-GGUF", HFRevision: curSHA, GGUFFile: &file, Status: "current", SizeBytes: 1},
+	}}
+	w.cfg.Provider.Engine = "llama_cpp"
+	w.cfg.Provider.Model = "org/m"
+	w.cache(t, "org/m-GGUF", curSHA, file)
+	if err := w.run(t, "download"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"org/m-GGUF", curSHA, "qwen2.5-7b-instruct-fp16-*-of-*.gguf"}
+	if len(w.downloads) != 1 || !slices.Equal(w.downloads[0], want) {
+		t.Errorf("downloads %v, want %v; output %q", w.downloads, want, w.out.String())
+	}
+}
+
 func TestModelDownloadRefuses(t *testing.T) {
 	for _, tc := range []struct {
 		name string
