@@ -6,6 +6,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -85,5 +86,60 @@ func TestASymlinkOutOfTheInstallFolderIsRefused(t *testing.T) {
 				t.Errorf("link to %q was created as %q", target, dest)
 			}
 		}
+	}
+}
+
+// The Linux install: both archives, each in its own folder, land in one
+// folder with the library links kept.
+func TestLlamaCppIsInstalledOnLinux(t *testing.T) {
+	read := func(p string) []byte {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	const llama, cudart = "llama-b1-bin-ubuntu-cuda-12.8-x64.tar.gz", "cudart-llama-b1-bin-ubuntu-cuda-12.8-x64.tar.gz"
+	archives := map[string][]byte{
+		llama: read(tarGzFile(t,
+			tarEntry{name: "llama-b1/llama-server", body: "server"},
+			tarEntry{name: "llama-b1/libllama.so.1", link: "libllama.so.1.2.0"},
+			tarEntry{name: "llama-b1/libllama.so.1.2.0", body: "lib"})),
+		cudart: read(tarGzFile(t, tarEntry{name: "cudart/libcudart.so.12", body: "cudart"})),
+	}
+	srv, _ := llamaRelease(t, "b1", archives)
+	dir := t.TempDir()
+	src := llamaSource{BaseURL: srv.URL, GOOS: "linux", GOARCH: "amd64", Client: srv.Client(),
+		Pin: llamaPin{Tag: "b1", SHA256: map[string]string{llama: sha256Hex(archives[llama]), cudart: sha256Hex(archives[cudart])}}}
+	if err := installLlamaWith(t.Context(), io.Discard, dir, src); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"llama-server": "server", "libllama.so.1": "lib", "libcudart.so.12": "cudart"} {
+		if got := string(read(filepath.Join(dir, name))); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+}
+
+// A reinstall replaces the files and never writes into them: a running
+// llama-server still has the old ones mapped.
+func TestAReinstallDoesNotWriteIntoTheRunningEnginesFiles(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "libllama.so"), []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	running, err := os.Open(filepath.Join(dir, "libllama.so"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = running.Close() }()
+	if err := extractTarGz(tarGzFile(t, tarEntry{name: "libllama.so", body: "new"}), dir); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := io.ReadAll(running); err != nil || string(got) != "old" {
+		t.Errorf("the running engine's file now reads %q, %v", got, err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "libllama.so")); err != nil || string(got) != "new" {
+		t.Errorf("the installed file is %q, %v", got, err)
 	}
 }

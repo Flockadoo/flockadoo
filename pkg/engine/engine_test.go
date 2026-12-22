@@ -21,12 +21,12 @@ func TestOptionsFor(t *testing.T) {
 	t.Parallel()
 
 	linux := OptionsFor("linux", "amd64", true)
-	if len(linux) != 1 || linux[0].Kind != KindVLLM || linux[0].Unavailable != "" {
+	if len(linux) != 2 || linux[0].Kind != KindVLLM || linux[0].Unavailable != "" || linux[1].Kind != KindLlamaCpp || linux[1].Unavailable != "" {
 		t.Fatalf("linux+nvidia = %+v", linux)
 	}
 	linuxNoGPU := OptionsFor("linux", "amd64", false)
-	if linuxNoGPU[0].Unavailable == "" {
-		t.Fatal("linux without nvidia should mark vLLM unavailable")
+	if len(linuxNoGPU) != 2 || linuxNoGPU[0].Unavailable == "" || linuxNoGPU[1].Unavailable == "" {
+		t.Fatalf("linux without nvidia should mark both engines unavailable: %+v", linuxNoGPU)
 	}
 
 	mac := OptionsFor("darwin", "arm64", false)
@@ -646,6 +646,9 @@ func TestPlatformTypeCatalog(t *testing.T) {
 	}
 	if CompatKind("linux", "vllm") != KindVLLM {
 		t.Fatal("linux vllm catalog is vLLM")
+	}
+	if CompatKind("linux", "llama_cpp") != KindLlamaCpp {
+		t.Fatal("linux llama_cpp catalog is llama.cpp")
 	}
 	if CompatKind("windows", "custom") != KindLlamaCpp {
 		t.Fatal("unknown provider type on windows is llama.cpp")

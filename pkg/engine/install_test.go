@@ -155,3 +155,34 @@ func TestInstalledVersionReadsStdoutOnly(t *testing.T) {
 		t.Fatalf("version = %q, want 0.31.0", got)
 	}
 }
+
+// stderrVersion is an engine that answers --version on stderr, as
+// llama-server does.
+func stderrVersion(t *testing.T, line string) string {
+	t.Helper()
+	bin := filepath.Join(t.TempDir(), "llama-server")
+	body := "#!/bin/sh\necho '" + line + "' >&2\necho 'built with GNU 14.2.0 for Linux aarch64' >&2\n"
+	if runtime.GOOS == "windows" {
+		bin += ".cmd"
+		body = "@echo " + line + " 1>&2\r\n@echo built with GNU 14.2.0 for Linux aarch64 1>&2\r\n"
+	}
+	if err := os.WriteFile(bin, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return bin
+}
+
+// llama-server prints its version on stderr. b13501 prints the first form
+// (seen from the release archive); older builds print the second.
+func TestInstalledVersionReadsALlamaBuild(t *testing.T) {
+	for line, want := range map[string]string{
+		"version: 1.2.0-dev (build 13501, commit 76559a2ae)": "b13501",
+		"version: 11770 (39da130fc)":                         "b11770",
+		"version: 1.2.0-dev (commit 76559a2ae)":              "",
+		"cannot load libllama-server-impl.so":                "",
+	} {
+		if got := InstalledVersion(t.Context(), stderrVersion(t, line)); got != want {
+			t.Errorf("%q gave %q, want %q", line, got, want)
+		}
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -150,7 +151,7 @@ func TestTheLlamaPinCoversEveryArchive(t *testing.T) {
 		t.Errorf("tag %q", p.Tag)
 	}
 	hex64 := regexp.MustCompile(`^[0-9a-f]{64}$`)
-	for _, plat := range [][2]string{{"windows", "amd64"}, {"darwin", "arm64"}} {
+	for _, plat := range [][2]string{{"windows", "amd64"}, {"darwin", "arm64"}, {"linux", "amd64"}, {"linux", "arm64"}} {
 		names, err := llamaArchives(plat[0], plat[1], p.Tag)
 		if err != nil || len(names) == 0 {
 			t.Errorf("%s/%s: %v %v", plat[0], plat[1], names, err)
@@ -160,6 +161,42 @@ func TestTheLlamaPinCoversEveryArchive(t *testing.T) {
 			if !hex64.MatchString(p.SHA256[name]) {
 				t.Errorf("%s/%s: %s has no full SHA-256 in llamacpp.json", plat[0], plat[1], name)
 			}
+		}
+	}
+}
+
+// Linux gets ggml-org's CUDA builds with their CUDA runtime, one per
+// architecture: the plain ubuntu archives run on the CPU only.
+func TestLlamaArchivesOnLinuxAreTheCUDABuilds(t *testing.T) {
+	t.Parallel()
+	for arch, build := range map[string]string{"amd64": "cuda-12.8-x64", "arm64": "cuda-13.5-arm64"} {
+		got, err := llamaArchives("linux", arch, "b1")
+		want := []string{"llama-b1-bin-ubuntu-" + build + ".tar.gz", "cudart-llama-b1-bin-ubuntu-" + build + ".tar.gz"}
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("linux/%s: %v, %v; want %v", arch, got, err, want)
+		}
+	}
+	if got, err := llamaArchives("linux", "386", "b1"); err == nil {
+		t.Errorf("linux/386: %v, want a refusal", got)
+	}
+}
+
+// The Linux archives need glibc 2.38. Setup says so before the download: an
+// install that cannot run would hide a llama-server on the PATH.
+func TestAnOldGlibcIsRefusedBeforeTheDownload(t *testing.T) {
+	t.Parallel()
+	for out, refused := range map[string]bool{
+		"glibc 2.35\n": true, // Ubuntu 22.04
+		"glibc 2.38\n": false,
+		"glibc 2.39\n": false, // Ubuntu 24.04
+		"":             false, // unknown: let the install try
+	} {
+		err := checkGlibc(out)
+		if (err != nil) != refused {
+			t.Errorf("%q: %v, want refused %v", out, err, refused)
+		}
+		if err != nil && (!strings.Contains(err.Error(), "2.35") || !strings.Contains(err.Error(), "2.38") || !strings.Contains(err.Error(), "yourself")) {
+			t.Errorf("%q does not name both versions and the way out", err)
 		}
 	}
 }
