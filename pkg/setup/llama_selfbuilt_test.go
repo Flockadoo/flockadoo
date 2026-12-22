@@ -3,6 +3,7 @@ package setup
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -86,5 +87,47 @@ func TestSetupReplacesAnOldLlamaCpp(t *testing.T) {
 	}
 	if !strings.Contains(out, "llama.cpp b11770 is installed. Flockadoo needs llama.cpp b13501 or newer.") {
 		t.Errorf("the output does not say why:\n%s", out)
+	}
+}
+
+// A vLLM provider picks llama.cpp and the install fails. engine_bin must not
+// keep naming vLLM, or the next setup would run vLLM as llama.cpp instead of
+// the llama-server the provider then built.
+func TestAFailedLlamaInstallDoesNotKeepVLLMsBinary(t *testing.T) {
+	singlePlan(t)
+	vllm, _ := fakeServeBin(t, "0.34.0")
+	detectEngine = func(kind engine.Kind) engine.Detected { return engine.Detected{Kind: kind} }
+	installEngine = func(context.Context, engine.Kind, string, io.Writer) error { return errors.New("glibc is too old") }
+	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
+	cfg := config.Defaults()
+	cfg.Provider.EngineBin = vllm
+	if err := config.Save(cfgPath, cfg); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	run := func() string {
+		t.Helper()
+		err := Execute(Options{
+			ConfigPath: cfgPath, Engine: "llama_cpp", Model: "Qwen/Qwen3-0.6B", APIKey: "k",
+			OfflineCatalog: filepath.Join("testdata", "catalog.json"), Yes: true, Install: true, NoStart: true,
+		}, Streams{In: strings.NewReader(""), Out: &out, Err: &out})
+		if err != nil {
+			t.Fatalf("Execute: %v\n%s", err, out.String())
+		}
+		got, err := config.Load(cfgPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Provider.EngineBin
+	}
+	if bin := run(); bin == vllm {
+		t.Errorf("after the failed install engine_bin is still %s", bin)
+	}
+	built := fakeLlama(t, "13501")
+	detectEngine = func(kind engine.Kind) engine.Detected {
+		return engine.Detected{Kind: kind, Found: true, Bin: built}
+	}
+	if bin := run(); bin != built {
+		t.Errorf("engine_bin %q, want the llama-server on the PATH, %q\n%s", bin, built, out.String())
 	}
 }

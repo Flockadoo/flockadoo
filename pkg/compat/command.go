@@ -105,7 +105,7 @@ func Execute(ctx context.Context, opts Options, out io.Writer) error {
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 
-	catalogEntries, err := loadEntries(ctx, opts)
+	catalogEntries, err := loadEntries(ctx, opts, hw.OS)
 	if err != nil {
 		return err
 	}
@@ -120,7 +120,7 @@ func Execute(ctx context.Context, opts Options, out io.Writer) error {
 	return WriteTable(out, report)
 }
 
-func loadEntries(ctx context.Context, opts Options) ([]verify.CatalogEntry, error) {
+func loadEntries(ctx context.Context, opts Options, goos string) ([]verify.CatalogEntry, error) {
 	if opts.OfflineCatalog != "" {
 		return LoadOfflineCatalog(opts.OfflineCatalog, opts.ProviderType)
 	}

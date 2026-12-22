@@ -38,7 +38,9 @@ func TestTooOld(t *testing.T) {
 		{KindLlamaCpp, "b13500", true},
 		{KindLlamaCpp, "b13501", false},
 		{KindLlamaCpp, "b14000", false},
-		// A shallow clone counts one commit, whatever release it is.
+		// A shallow clone counts only the commits it fetched: one, then more
+		// after each git pull.
+		{KindLlamaCpp, "b150", false},
 		{KindLlamaCpp, "b1", false},
 		{KindLlamaCpp, "b0", false},
 		{KindLlamaCpp, "", false},
@@ -65,6 +67,10 @@ func TestCheckVersionNamesTheReleaseTheMinimumAndTheFix(t *testing.T) {
 	llama := CheckVersion(KindLlamaCpp, "b11770")
 	if !errors.Is(llama, ErrEngineTooOld) || !strings.Contains(llama.Error(), "llama.cpp b13501 or newer") || strings.Contains(llama.Error(), "vLLM") {
 		t.Errorf("llama.cpp b11770: %v", llama)
+	}
+	// The engine outlives the client, so setup alone leaves the old one serving.
+	if !strings.Contains(err.Error(), "Stop it") {
+		t.Errorf("%q does not say to stop the running engine", err)
 	}
 	if err := CheckVersion(KindVLLM, "0.30.0"); err != nil {
 		t.Fatalf("0.30.0: %v", err)
