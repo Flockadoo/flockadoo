@@ -1,8 +1,12 @@
 {
   "tag": "b13501",
   "sha256": {
+    "cudart-llama-b13501-bin-ubuntu-cuda-12.8-x64.tar.gz": "53646fa679891dcfa838c1d822d14a40b1a006a741024f47070454177f395de1",
+    "cudart-llama-b13501-bin-ubuntu-cuda-13.5-arm64.tar.gz": "01c4b0eb3162684251b35e051d99c975d46694af618cdaef4335acffe442eabd",
     "cudart-llama-bin-win-cuda-12.4-x64.zip": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
     "llama-b13501-bin-macos-arm64.tar.gz": "78bea26bcfcce27b5679c032f7c1cf58017c19bddb8c7bc3f0dd96cfb5e15d90",
+    "llama-b13501-bin-ubuntu-cuda-12.8-x64.tar.gz": "5fa4d219622cda8ce3752c3c68f9dd0cd797bfb3bb5218aa510af4e1e6e22e1e",
+    "llama-b13501-bin-ubuntu-cuda-13.5-arm64.tar.gz": "2a6f888fd00669faf1f6157176e87721aadf1f1be67aee5106fef6259c38a745",
     "llama-b13501-bin-win-cuda-12.4-x64.zip": "bc24c3d1353ee437e0a11d0888c1cf05358bd739f51a319348f2a6f58c0fc922"
   }
 }

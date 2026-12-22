@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -17,6 +18,12 @@ func installLlamaCpp(ctx context.Context, w io.Writer) error {
 	dir, err := llamaInstallDir()
 	if err != nil {
 		return err
+	}
+	if runtime.GOOS == "linux" { //nolint:forbidigo // platform branch in shared code (PLAT-2, item H1)
+		out, _ := exec.CommandContext(ctx, "getconf", "GNU_LIBC_VERSION").Output() // no getconf: unknown, not refused
+		if err := checkGlibc(string(out)); err != nil {
+			return err
+		}
 	}
 	return installLlamaWith(ctx, w, dir, llamaSource{})
 }
@@ -121,6 +128,10 @@ func writeArchiveFile(dest, name string, mode os.FileMode, open func() (io.ReadC
 	}
 	defer func() { _ = rc.Close() }()
 	outPath := filepath.Join(dest, name)
+	// A new file, never a write into the old one: a running llama-server has it mapped.
+	if err := os.Remove(outPath); err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	out, err := os.OpenFile(outPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, modeOrExec(mode))
 	if err != nil {
 		return err

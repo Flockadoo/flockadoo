@@ -3,6 +3,8 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/Flockadoo/flockadoo/pkg/nodeapi"
 )
@@ -19,14 +21,36 @@ const MinVLLMVersion = "0.30.0"
 // ErrEngineTooOld marks an engine release older than Flockadoo supports.
 var ErrEngineTooOld = errors.New("unsupported engine release")
 
-// TooOld reports whether version is a vLLM or vLLM Metal release older than
-// MinVLLMVersion. llama.cpp builds are never too old, and a version that cannot
-// be read ("", "dev") is not treated as old.
+// MinLlamaBuild is the oldest llama.cpp build Flockadoo supports: the one the
+// client pins (llamacpp.json), the only one its serve flags are tested on.
+const MinLlamaBuild = 13501
+
+// TooOld reports whether version is a release older than Flockadoo supports. A
+// version that cannot be read ("", "dev") is not treated as old.
 func TooOld(kind Kind, version string) bool {
-	if kind != KindVLLM && kind != KindVLLMMetal {
-		return false
+	if kind == KindLlamaCpp {
+		digits, ok := strings.CutPrefix(version, "b")
+		n, err := strconv.Atoi(digits)
+		// llama.cpp counts its commits: a shallow clone of any release is b1.
+		return ok && err == nil && n > 1 && n < MinLlamaBuild
 	}
 	return nodeapi.Newer(MinVLLMVersion, version)
+}
+
+func minRelease(kind Kind) string {
+	if kind == KindLlamaCpp {
+		return "b" + strconv.Itoa(MinLlamaBuild)
+	}
+	return MinVLLMVersion
+}
+
+// Needs names the oldest supported release: "vLLM 0.30.0 or newer". vLLM Metal
+// is counted by the vLLM release it runs.
+func Needs(kind Kind) string {
+	if kind == KindVLLMMetal {
+		kind = KindVLLM
+	}
+	return Label(kind) + " " + minRelease(kind) + " or newer"
 }
 
 // CheckVersion is TooOld as an error that names the release, the minimum and
@@ -35,6 +59,6 @@ func CheckVersion(kind Kind, version string) error {
 	if !TooOld(kind, version) {
 		return nil
 	}
-	return fmt.Errorf("%w: %s %s is older than Flockadoo supports (vLLM %s or newer). Run flockadoo setup to install a supported release",
-		ErrEngineTooOld, Label(kind), version, MinVLLMVersion)
+	return fmt.Errorf("%w: %s %s is older than Flockadoo supports (%s). Run flockadoo setup to install a supported release",
+		ErrEngineTooOld, Label(kind), version, Needs(kind))
 }

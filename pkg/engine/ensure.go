@@ -50,10 +50,8 @@ func StartAndWait(ctx context.Context, cfg *config.Config, logDir string, opts .
 		}
 		return fmt.Errorf("%s is not installed and is not running at %s", Label(kind), url)
 	}
-	if kind == KindVLLM || kind == KindVLLMMetal {
-		if err := CheckVersion(kind, InstalledVersion(ctx, spec.Bin)); err != nil {
-			return err
-		}
+	if err := CheckVersion(kind, InstalledVersion(ctx, spec.Bin)); err != nil {
+		return err
 	}
 	// Read right before the start: a memory share fits the memory free now (E2).
 	for _, adjust := range opts {

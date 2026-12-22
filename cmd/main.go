@@ -829,7 +829,7 @@ func deploymentFingerprint(ctx context.Context, cfg *config.Config, llmClient ll
 }
 
 // engineVersionWarning is why the client will not serve through the engine
-// already running (a vLLM older than engine.MinVLLMVersion), or "".
+// already running (one older than engine.Needs says), or "".
 func engineVersionWarning(ctx context.Context, cfg *config.Config, client llm.Client) string {
 	kind, ok := engine.ParseKind(cfg.Provider.Engine)
 	if !ok {

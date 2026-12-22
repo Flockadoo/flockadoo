@@ -28,7 +28,7 @@ Flockadoo sends inference requests to your machine. This client runs next to you
 
 | | 🐧 Linux | 🍎 macOS | 🪟 Windows |
 |---|---|---|---|
-| **Engine** | vLLM | vLLM Metal or llama.cpp | llama.cpp (GGUF) |
+| **Engine** | vLLM or llama.cpp | vLLM Metal or llama.cpp | llama.cpp (GGUF) |
 | **Machine** | amd64 or arm64, 32 GB RAM | Apple Silicon, 48 GB unified memory | 64-bit, 32 GB RAM |
 | **GPU** | NVIDIA, 24 GB VRAM (for example RTX 3090 or 4090) | built in | NVIDIA, 24 GB VRAM |
 | **Software** | NVIDIA driver; uv (setup installs it) | macOS 13 Ventura or later | NVIDIA driver |

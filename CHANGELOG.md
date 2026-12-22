@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+- `flockadoo setup` on Linux now offers llama.cpp as well as vLLM, which stays the default. It installs llama.cpp's own CUDA build (b13501, CUDA 12.8 on x64 and 13.5 on arm64), checked against a SHA-256 built into the client, with the CUDA libraries it needs, so the machine needs only the NVIDIA driver. The build needs glibc 2.38 or newer (Ubuntu 24.04). On an older system setup says so before it downloads anything, and you can build llama.cpp yourself.
+- Setup uses a llama.cpp you built yourself when `llama-server` is on the `PATH`, or when `provider.engine` is `llama_cpp` and `provider.engine_bin` names it.
+- llama.cpp now has a minimum build, b13501, on every system. The client does not start or serve through an older one, and setup offers to replace it: a Windows PC or Mac whose llama.cpp was installed before 0.53.2 needs `flockadoo setup` once. A build from a shallow clone reports b1 whatever release it is, so it is not refused.
+
 ## [0.53.2] - 2026-12-19
 
 - llama.cpp installed by the client on Windows and macOS is now build b13501 (it was b11770, from October). Newer models need it: Muse Glimmer 1.5's support landed in llama.cpp on 2026-12-18. The serve flags the client passes are unchanged and each is in b13501. A llama.cpp you installed yourself, and Linux, where the client installs none, are unchanged.

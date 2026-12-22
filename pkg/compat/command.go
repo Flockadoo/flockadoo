@@ -21,6 +21,7 @@ Detect local hardware and list which approved Flockadoo models can run on this m
 Does not start the provider daemon. Does not require an API key.
 
 On Windows the catalog is llama.cpp (GGUF). On macOS the default is vLLM Metal.
+On Linux it is vLLM; pass --engine llama_cpp for the llama.cpp builds.
 
 Flags:
   --provider-type string   Filter catalog: vllm, llama_cpp, or empty for this OS
