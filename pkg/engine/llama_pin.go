@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -145,13 +146,29 @@ func installLlamaWith(ctx context.Context, w io.Writer, dir string, src llamaSou
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
+	// Unpacked beside the install and moved in whole: a failure half way leaves
+	// no engine without its libraries, and a running one keeps its own files.
+	staged, err := os.MkdirTemp(dir, ".new-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(staged) }()
 	for i, f := range files {
 		extract := extractZip
 		if strings.HasSuffix(names[i], ".tar.gz") {
 			extract = extractTarGz
 		}
-		if err := extract(f, dir); err != nil {
+		if err := extract(f, staged); err != nil {
 			return fmt.Errorf("unpacking %s: %w", names[i], err)
+		}
+	}
+	entries, err := os.ReadDir(staged)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := os.Rename(filepath.Join(staged, e.Name()), filepath.Join(dir, e.Name())); err != nil {
+			return fmt.Errorf("installing llama.cpp (stop it if it is running): %w", err)
 		}
 	}
 	return nil

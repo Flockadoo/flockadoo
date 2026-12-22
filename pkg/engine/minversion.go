@@ -31,8 +31,9 @@ func TooOld(kind Kind, version string) bool {
 	if kind == KindLlamaCpp {
 		digits, ok := strings.CutPrefix(version, "b")
 		n, err := strconv.Atoi(digits)
-		// llama.cpp counts its commits: a shallow clone of any release is b1.
-		return ok && err == nil && n > 1 && n < MinLlamaBuild
+		// The build is a count of git commits. A shallow clone counts only the
+		// few it fetched, so a low number says nothing about its age.
+		return ok && err == nil && n >= 1000 && n < MinLlamaBuild
 	}
 	return nodeapi.Newer(MinVLLMVersion, version)
 }
@@ -59,6 +60,6 @@ func CheckVersion(kind Kind, version string) error {
 	if !TooOld(kind, version) {
 		return nil
 	}
-	return fmt.Errorf("%w: %s %s is older than Flockadoo supports (%s). Run flockadoo setup to install a supported release",
+	return fmt.Errorf("%w: %s %s is older than Flockadoo supports (%s). Stop it if it is running, then run flockadoo setup to install a supported release",
 		ErrEngineTooOld, Label(kind), version, Needs(kind))
 }

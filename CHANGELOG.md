@@ -4,7 +4,10 @@
 
 - `flockadoo setup` on Linux now offers llama.cpp as well as vLLM, which stays the default. It installs llama.cpp's own CUDA build (b13501, CUDA 12.8 on x64 and 13.5 on arm64), checked against a SHA-256 built into the client, with the CUDA libraries it needs, so the machine needs only the NVIDIA driver. The build needs glibc 2.38 or newer (Ubuntu 24.04). On an older system setup says so before it downloads anything, and you can build llama.cpp yourself.
 - Setup uses a llama.cpp you built yourself when `llama-server` is on the `PATH`, or when `provider.engine` is `llama_cpp` and `provider.engine_bin` names it.
-- llama.cpp now has a minimum build, b13501, on every system. The client does not start or serve through an older one, and setup offers to replace it: a Windows PC or Mac whose llama.cpp was installed before 0.53.2 needs `flockadoo setup` once. A build from a shallow clone reports b1 whatever release it is, so it is not refused.
+- llama.cpp now has a minimum build, b13501, on every system. The client does not start or serve through an older one, and setup offers to replace it: on a Windows PC or Mac whose llama.cpp was installed before 0.53.2, stop llama.cpp and run `flockadoo setup` once. A build from a shallow clone reports a very low number (b1) whatever release it is, so it is not refused.
+- A llama.cpp install that stops half way, for example on a full disk, no longer leaves an engine without its libraries that the next setup would use.
+- When setup changes the engine and the new one does not get installed, `provider.engine_bin` no longer keeps the old engine's binary.
+- `flockadoo compatibility --engine llama_cpp` lists the llama.cpp builds on Linux and macOS. It listed nothing.
 
 ## [0.53.2] - 2026-12-19
 

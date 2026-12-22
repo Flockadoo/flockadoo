@@ -124,6 +124,9 @@ func loadEntries(ctx context.Context, opts Options, goos string) ([]verify.Catal
 	if opts.OfflineCatalog != "" {
 		return LoadOfflineCatalog(opts.OfflineCatalog, opts.ProviderType)
 	}
+	if k, ok := engine.ParseKind(opts.Engine); ok && opts.ProviderType == "" {
+		opts.ProviderType = engine.CatalogType(engine.RuntimeKind(goos, k))
+	}
 	return FetchCatalog(ctx, opts.CatalogURL, opts.ProviderType, "")
 }
 

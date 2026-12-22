@@ -26,7 +26,7 @@ type engineState struct {
 func ensureEngine(cfg *config.Config, opts Options, kind engine.Kind, plan flockSettings, external bool, io Streams) (engineState, error) {
 	detected := detectEngine(kind)
 	// A llama-server the provider built can be anywhere: engine_bin names it.
-	if bin := cfg.Provider.EngineBin; kind == engine.KindLlamaCpp && cfg.Provider.Engine == string(kind) && bin != "" && engine.ResolveBin(kind, bin) == bin {
+	if bin := cfg.Provider.EngineBin; kind == engine.KindLlamaCpp && bin != "" && engine.ResolveBin(kind, bin) == bin {
 		detected = engine.Detected{Kind: kind, Bin: bin, Found: true}
 	}
 	autoStart := true

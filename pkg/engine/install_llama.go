@@ -128,10 +128,6 @@ func writeArchiveFile(dest, name string, mode os.FileMode, open func() (io.ReadC
 	}
 	defer func() { _ = rc.Close() }()
 	outPath := filepath.Join(dest, name)
-	// A new file, never a write into the old one: a running llama-server has it mapped.
-	if err := os.Remove(outPath); err != nil && !os.IsNotExist(err) {
-		return err
-	}
 	out, err := os.OpenFile(outPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, modeOrExec(mode))
 	if err != nil {
 		return err

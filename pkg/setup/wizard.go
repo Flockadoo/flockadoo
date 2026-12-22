@@ -104,6 +104,11 @@ func Execute(opts Options, io Streams) error {
 		}
 	}
 
+	// engine_bin names the previous engine's binary, never this one's.
+	if cfg.Provider.Engine != string(kind) {
+		cfg.Provider.EngineBin = ""
+	}
+
 	found, err := ensureEngine(cfg, opts, kind, plan, external, io)
 	if err != nil {
 		return err
