@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.54.0] - 2026-12-22
 
 - `flockadoo setup` on Linux now offers llama.cpp as well as vLLM, which stays the default. It installs llama.cpp's own CUDA build (b13501, CUDA 12.8 on x64 and 13.5 on arm64), checked against a SHA-256 built into the client, with the CUDA libraries it needs, so the machine needs only the NVIDIA driver. The build needs glibc 2.38 or newer (Ubuntu 24.04). On an older system setup says so before it downloads anything, and you can build llama.cpp yourself.
 - Setup uses a llama.cpp you built yourself when `llama-server` is on the `PATH`, or when `provider.engine` is `llama_cpp` and `provider.engine_bin` names it.
