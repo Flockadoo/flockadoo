@@ -148,8 +148,11 @@ func installLlamaWith(ctx context.Context, w io.Writer, dir string, src llamaSou
 	}
 	// Unpacked beside the install and moved in whole: a failure half way leaves
 	// no engine without its libraries, and a running one keeps its own files.
-	staged, err := os.MkdirTemp(dir, ".new-*")
-	if err != nil {
+	staged := filepath.Join(dir, ".new")
+	if err := os.RemoveAll(staged); err != nil { // left by an install that was killed
+		return err
+	}
+	if err := os.Mkdir(staged, 0o755); err != nil {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(staged) }()
