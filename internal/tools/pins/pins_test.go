@@ -99,17 +99,27 @@ func newFake() *fakeGitHub {
 		sum := hexOf("1234"[i])
 		f.uvSums[n], f.uvFiles[n] = sum, sum
 	}
-	f.llamaRels[pinnedTag] = map[string]string{
-		"llama-" + pinnedTag + "-bin-win-cuda-12.4-x64.zip": hexOf('a'),
-		"cudart-llama-bin-win-cuda-12.4-x64.zip":            hexOf('b'),
-		"llama-" + pinnedTag + "-bin-macos-arm64.tar.gz":    hexOf('c'),
-	}
-	f.llamaRels["b12000"] = map[string]string{
-		"llama-b12000-bin-win-cuda-12.4-x64.zip": hexOf('d'),
-		"cudart-llama-bin-win-cuda-12.4-x64.zip": hexOf('e'),
-		"llama-b12000-bin-macos-arm64.tar.gz":    hexOf('f'),
-	}
+	f.llamaRels[pinnedTag] = llamaAssets(pinnedTag, "abc1234")
+	f.llamaRels["b12000"] = llamaAssets("b12000", "def5678")
 	return f
+}
+
+// llamaAssets is each archive the client pins, as a release at tag names it,
+// with a digest made from one of digits.
+func llamaAssets(tag, digits string) map[string]string {
+	sums := map[string]string{}
+	for i, n := range []string{
+		"llama-" + tag + "-bin-win-cuda-12.4-x64.zip",
+		"cudart-llama-bin-win-cuda-12.4-x64.zip",
+		"llama-" + tag + "-bin-macos-arm64.tar.gz",
+		"llama-" + tag + "-bin-ubuntu-cuda-12.8-x64.tar.gz",
+		"cudart-llama-" + tag + "-bin-ubuntu-cuda-12.8-x64.tar.gz",
+		"llama-" + tag + "-bin-ubuntu-cuda-13.5-arm64.tar.gz",
+		"cudart-llama-" + tag + "-bin-ubuntu-cuda-13.5-arm64.tar.gz",
+	} {
+		sums[n] = hexOf(digits[i])
+	}
+	return sums
 }
 
 // repoCopy is a repository root holding copies of today's pin files.
@@ -201,7 +211,7 @@ func TestMovingTheLlamaTagRenamesItsArchives(t *testing.T) {
 	llama := readPin(t, root, "pkg/engine/llamacpp.json")
 	want := f.llamaRels["b12000"]
 	if llama.Tag != "b12000" || len(llama.SHA256) != len(want) {
-		t.Fatalf("llamacpp.json = %+v, want b12000's three archives", llama)
+		t.Fatalf("llamacpp.json = %+v, want b12000's archives", llama)
 	}
 	for n, sum := range want {
 		if llama.SHA256[n] != sum {

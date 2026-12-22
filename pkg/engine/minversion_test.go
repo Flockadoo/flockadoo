@@ -14,8 +14,8 @@ import (
 
 // vLLM 0.30.0 is the oldest release Flockadoo supports: the YaRN override is a
 // rope_parameters dict, which needs the transformers 5 handling every release
-// from 0.30 has. vLLM Metal reports the vLLM release it runs. llama.cpp builds
-// are never too old, and a version that cannot be read is not treated as old.
+// from 0.30 has. vLLM Metal reports the vLLM release it runs. llama.cpp's
+// oldest is b13501, the build the client pins. A version that cannot be read is not treated as old.
 func TestTooOld(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -34,7 +34,16 @@ func TestTooOld(t *testing.T) {
 		{KindVLLMMetal, "0.33.0", false},
 		{KindVLLM, "", false},
 		{KindVLLM, "dev", false},
-		{KindLlamaCpp, "b12359", false},
+		{KindLlamaCpp, "b11770", true},
+		{KindLlamaCpp, "b13500", true},
+		{KindLlamaCpp, "b13501", false},
+		{KindLlamaCpp, "b14000", false},
+		// A shallow clone counts only the commits it fetched: one, then more
+		// after each git pull.
+		{KindLlamaCpp, "b150", false},
+		{KindLlamaCpp, "b1", false},
+		{KindLlamaCpp, "b0", false},
+		{KindLlamaCpp, "", false},
 		{KindLlamaCpp, "0.1.0", false},
 	}
 	for _, tc := range cases {
@@ -54,6 +63,14 @@ func TestCheckVersionNamesTheReleaseTheMinimumAndTheFix(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("%q does not mention %s", err, want)
 		}
+	}
+	llama := CheckVersion(KindLlamaCpp, "b11770")
+	if !errors.Is(llama, ErrEngineTooOld) || !strings.Contains(llama.Error(), "llama.cpp b13501 or newer") || strings.Contains(llama.Error(), "vLLM") {
+		t.Errorf("llama.cpp b11770: %v", llama)
+	}
+	// The engine outlives the client, so setup alone leaves the old one serving.
+	if !strings.Contains(err.Error(), "Stop it") {
+		t.Errorf("%q does not say to stop the running engine", err)
 	}
 	if err := CheckVersion(KindVLLM, "0.30.0"); err != nil {
 		t.Fatalf("0.30.0: %v", err)
@@ -92,5 +109,17 @@ func TestStartAndWaitRefusesAnOldVLLM(t *testing.T) {
 	}
 	if _, statErr := os.Stat(marker); statErr == nil {
 		t.Fatal("the old vLLM was started")
+	}
+}
+
+// Auto-start never starts a llama.cpp older than the minimum either.
+func TestStartAndWaitRefusesAnOldLlamaCpp(t *testing.T) {
+	cfg := &config.Config{}
+	cfg.Provider.Engine = "llama_cpp"
+	cfg.Provider.Model = "Qwen/Qwen3-0.6B"
+	cfg.Provider.EngineBin = stderrVersion(t, "version: 11770 (39da130fc)")
+	cfg.Provider.LLMURL = "http://127.0.0.1:1" // nothing listens on port 1
+	if err := StartAndWait(t.Context(), cfg, t.TempDir()); !errors.Is(err, ErrEngineTooOld) {
+		t.Fatalf("StartAndWait = %v, want ErrEngineTooOld", err)
 	}
 }

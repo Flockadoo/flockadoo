@@ -104,6 +104,10 @@ func Execute(opts Options, io Streams) error {
 		}
 	}
 
+	if !keepsEngineBin(hostGOOS, cfg.Provider.Engine, cfg.Provider.EngineBin, kind) {
+		cfg.Provider.EngineBin = ""
+	}
+
 	found, err := ensureEngine(cfg, opts, kind, plan, external, io)
 	if err != nil {
 		return err
@@ -296,6 +300,13 @@ func applyEngine(cfg *config.Config, opts Options, io Streams) (engine.Kind, err
 		return "", err
 	}
 	return selectable[choice-1].Kind, nil
+}
+
+// keepsEngineBin reports whether the saved engine_bin is a binary of kind.
+// Clients up to 0.53.2 could save vLLM's path under llama_cpp.
+func keepsEngineBin(goos, saved, bin string, kind engine.Kind) bool {
+	prev, err := resolveEngine(goos, saved)
+	return err == nil && prev == kind && (kind != engine.KindLlamaCpp || !strings.HasPrefix(filepath.Base(bin), "vllm"))
 }
 
 func resolveEngine(goos, name string) (engine.Kind, error) {

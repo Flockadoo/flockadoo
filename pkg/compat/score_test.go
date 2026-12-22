@@ -290,7 +290,8 @@ func TestLoadOfflineCatalogFilters(t *testing.T) {
 	    {"alias":"a","service_type":"vllm","display_name":"A","min_size_bytes":100,"is_active":true},
 	    {"alias":"b","service_type":"vllm","display_name":"B","min_size_bytes":200,"is_active":true,"engines":["vllm-metal"]},
 	    {"alias":"c","service_type":"vllm","display_name":"C","min_size_bytes":300,"is_active":false},
-	    {"alias":"d","service_type":"vllm","display_name":"D","min_size_bytes":200,"is_active":true,"engines":["vllm","vllm-metal","llama_cpp"]}
+	    {"alias":"d","service_type":"vllm","display_name":"D","min_size_bytes":200,"is_active":true,"engines":["vllm","vllm-metal","llama_cpp"]},
+	    {"alias":"e","service_type":"llama_cpp","display_name":"E","min_size_bytes":200,"is_active":true,"engines":["llama_cpp"]}
 	  ]
 	}`
 	if err := os.WriteFile(path, []byte(payload), 0o644); err != nil {
@@ -309,19 +310,19 @@ func TestLoadOfflineCatalogFilters(t *testing.T) {
 		t.Fatal(err)
 	}
 	win := filterEntriesForHost(all, "", "windows")
-	if len(win) != 1 || win[0].Alias != "d" {
+	if len(win) != 2 || win[0].Alias != "d" || win[1].Alias != "e" {
 		t.Fatalf("windows host should keep llama_cpp-tagged rows, got %+v", win)
 	}
 	linux := filterEntriesForHost(all, "", "linux")
-	if len(linux) != 2 {
-		t.Fatalf("linux should keep untagged vllm + tagged vllm, got %+v", linux)
+	if len(linux) != 3 || linux[2].Alias != "e" {
+		t.Fatalf("linux should keep untagged vllm + tagged vllm + the llama_cpp row, got %+v", linux)
 	}
 	ft := filterEntriesForHost(all, "llama_cpp", "linux")
-	if len(ft) != 1 || ft[0].Alias != "d" {
+	if len(ft) != 2 || ft[0].Alias != "d" || ft[1].Alias != "e" {
 		t.Fatalf("llama_cpp-tagged rows, got %+v", ft)
 	}
 	winVLLM := filterEntriesForHost(all, "vllm", "windows")
-	if len(winVLLM) != 1 || winVLLM[0].Alias != "d" {
+	if len(winVLLM) != 2 || winVLLM[0].Alias != "d" || winVLLM[1].Alias != "e" {
 		t.Fatalf("windows --engine vllm should remap to llama_cpp and hide untagged, got %+v", winVLLM)
 	}
 	linuxVLLM := filterEntriesForHost(all, "vllm", "linux")

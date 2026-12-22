@@ -21,6 +21,7 @@ Detect local hardware and list which approved Flockadoo models can run on this m
 Does not start the provider daemon. Does not require an API key.
 
 On Windows the catalog is llama.cpp (GGUF). On macOS the default is vLLM Metal.
+On Linux it is vLLM; pass --engine llama_cpp for the llama.cpp builds.
 
 Flags:
   --provider-type string   Filter catalog: vllm, llama_cpp, or empty for this OS
@@ -104,7 +105,7 @@ func Execute(ctx context.Context, opts Options, out io.Writer) error {
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 
-	catalogEntries, err := loadEntries(ctx, opts)
+	catalogEntries, err := loadEntries(ctx, opts, hw.OS)
 	if err != nil {
 		return err
 	}
@@ -119,9 +120,12 @@ func Execute(ctx context.Context, opts Options, out io.Writer) error {
 	return WriteTable(out, report)
 }
 
-func loadEntries(ctx context.Context, opts Options) ([]verify.CatalogEntry, error) {
+func loadEntries(ctx context.Context, opts Options, goos string) ([]verify.CatalogEntry, error) {
 	if opts.OfflineCatalog != "" {
 		return LoadOfflineCatalog(opts.OfflineCatalog, opts.ProviderType)
+	}
+	if k, ok := engine.ParseKind(opts.Engine); ok && opts.ProviderType == "" {
+		opts.ProviderType = engine.CatalogType(engine.RuntimeKind(goos, k))
 	}
 	return FetchCatalog(ctx, opts.CatalogURL, opts.ProviderType, "")
 }

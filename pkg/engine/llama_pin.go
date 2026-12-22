@@ -8,14 +8,16 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 
 	dl "github.com/Flockadoo/flockadoo/internal/download"
+	"github.com/Flockadoo/flockadoo/pkg/nodeapi"
 )
 
 // llamacpp.json pins the ggml-org/llama.cpp release the client installs on
-// Windows and macOS: its tag and the SHA-256 of each archive, from GitHub's
+// Windows, macOS and Linux: its tag and the SHA-256 of each archive, from GitHub's
 // published asset digests (model revisions plan, item L1). The tag moves
 // only when the serve flags or the cache file names change; llama.cpp
 // releases several times a day. Moving it is a pull request; nothing at run
@@ -80,8 +82,32 @@ func llamaArchives(goos, goarch, tag string) ([]string, error) {
 		return []string{"llama-" + tag + "-bin-macos-arm64.tar.gz"}, nil
 	case "darwin/amd64":
 		return nil, fmt.Errorf("llama.cpp auto-install on macOS requires Apple Silicon")
+	case "linux/amd64":
+		return linuxLlamaArchives(tag, "cuda-12.8-x64"), nil // CUDA 12 runs on older drivers than 13
+	case "linux/arm64":
+		return linuxLlamaArchives(tag, "cuda-13.5-arm64"), nil // the one CUDA build for arm64
 	}
-	return nil, fmt.Errorf("llama.cpp auto-install is only supported on Windows and macOS")
+	return nil, fmt.Errorf("llama.cpp auto-install is not supported on %s/%s", goos, goarch)
+}
+
+func linuxLlamaArchives(tag, build string) []string {
+	name := "llama-" + tag + "-bin-ubuntu-" + build + ".tar.gz"
+	return []string{name, "cudart-" + name}
+}
+
+// llamaMinGlibc is the glibc the pinned Linux archives are linked against
+// (objdump -T on b13501). Check it when the tag moves.
+const llamaMinGlibc = "2.38"
+
+// checkGlibc refuses a Linux too old to run the pinned archives, given the
+// output of getconf GNU_LIBC_VERSION. An output it cannot read is not refused.
+func checkGlibc(getconf string) error {
+	have := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(getconf), "glibc"))
+	if !nodeapi.Newer(llamaMinGlibc, have) {
+		return nil
+	}
+	return fmt.Errorf("the llama.cpp build needs glibc %s or newer (Ubuntu 24.04 has it) and this machine has %s. Build llama.cpp %s or newer yourself with -DGGML_CUDA=ON, put llama-server on the PATH and run flockadoo setup again",
+		llamaMinGlibc, have, minRelease(KindLlamaCpp))
 }
 
 // installLlamaWith downloads every archive for the platform, checks each
@@ -120,13 +146,32 @@ func installLlamaWith(ctx context.Context, w io.Writer, dir string, src llamaSou
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
+	// Unpacked beside the install and moved in whole: a failure half way leaves
+	// no engine without its libraries, and a running one keeps its own files.
+	staged := filepath.Join(dir, ".new")
+	if err := os.RemoveAll(staged); err != nil { // left by an install that was killed
+		return err
+	}
+	if err := os.Mkdir(staged, 0o755); err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(staged) }()
 	for i, f := range files {
 		extract := extractZip
 		if strings.HasSuffix(names[i], ".tar.gz") {
 			extract = extractTarGz
 		}
-		if err := extract(f, dir); err != nil {
+		if err := extract(f, staged); err != nil {
 			return fmt.Errorf("unpacking %s: %w", names[i], err)
+		}
+	}
+	entries, err := os.ReadDir(staged)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := os.Rename(filepath.Join(staged, e.Name()), filepath.Join(dir, e.Name())); err != nil {
+			return fmt.Errorf("installing llama.cpp (stop it if it is running): %w", err)
 		}
 	}
 	return nil

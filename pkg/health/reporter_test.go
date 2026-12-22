@@ -98,15 +98,17 @@ func newRefusalVerifier() *verify.Verifier {
 	return verify.NewVerifier(verify.NewCatalog("http://127.0.0.1:1", "vllm", ""), verify.NewServerClient("http://127.0.0.1:1", "k"), "vllm", "")
 }
 
-// A vLLM below the minimum serves no model through Flockadoo: the health
+// An engine below its minimum serves no model through Flockadoo: the health
 // report advertises none (the server deactivates what a push leaves out) and the
 // verifier refuses every request with the reason. The version is still sent.
 func TestAnOldEngineIsNotAdvertised(t *testing.T) {
 	models := &llm.ListModelsResponse{Models: []llm.Model{{ID: "Qwen/Qwen2.5-7B-Instruct"}}}
-	for _, engineName := range []string{"vllm", "vllm-metal"} {
+	for _, tc := range []struct{ engine, version, needs string }{
+		{"vllm", "0.29.2", "0.30.0 or newer"}, {"vllm-metal", "0.29.2", "0.30.0 or newer"}, {"llama_cpp", "b11770", "b13501 or newer"},
+	} {
 		cfg := &config.Config{}
-		cfg.Provider.Engine = engineName
-		r := NewReporter(cfg, nil, versionedLLM{stubLLM: stubLLM{models: models}, version: "0.29.2"})
+		cfg.Provider.Engine = tc.engine
+		r := NewReporter(cfg, nil, versionedLLM{stubLLM: stubLLM{models: models}, version: tc.version})
 		v := newRefusalVerifier()
 		r.SetVerifier(v)
 		report, err := r.GetHealthReport(context.Background())
@@ -114,14 +116,14 @@ func TestAnOldEngineIsNotAdvertised(t *testing.T) {
 			t.Fatal(err)
 		}
 		if len(report.Data) != 0 {
-			t.Fatalf("%s 0.29.2: advertised %d models", engineName, len(report.Data))
+			t.Fatalf("%s %s: advertised %d models", tc.engine, tc.version, len(report.Data))
 		}
-		if report.EngineVersion != "0.29.2" {
-			t.Fatalf("%s: engine_version = %q", engineName, report.EngineVersion)
+		if report.EngineVersion != tc.version {
+			t.Fatalf("%s: engine_version = %q", tc.engine, report.EngineVersion)
 		}
 		verdict, why := v.Verdict("Qwen/Qwen2.5-7B-Instruct")
-		if verdict != verify.Refuse || !strings.Contains(why, "0.30.0 or newer") {
-			t.Fatalf("%s: verdict = %v %q, want a refusal naming the minimum", engineName, verdict, why)
+		if verdict != verify.Refuse || !strings.Contains(why, tc.needs) {
+			t.Fatalf("%s: verdict = %v %q, want a refusal naming the minimum", tc.engine, verdict, why)
 		}
 	}
 }
@@ -131,7 +133,7 @@ func TestAnOldEngineIsNotAdvertised(t *testing.T) {
 func TestASupportedEngineIsAdvertised(t *testing.T) {
 	models := &llm.ListModelsResponse{Models: []llm.Model{{ID: "Qwen/Qwen2.5-7B-Instruct"}}}
 	for _, tc := range []struct{ engine, version string }{
-		{"vllm", "0.34.0"}, {"vllm", "0.30.0"}, {"vllm-metal", "0.33.0"}, {"llama_cpp", "b11770"}, {"vllm", ""},
+		{"vllm", "0.34.0"}, {"vllm", "0.30.0"}, {"vllm-metal", "0.33.0"}, {"llama_cpp", "b13501"}, {"llama_cpp", "b1"}, {"vllm", ""},
 	} {
 		cfg := &config.Config{}
 		cfg.Provider.Engine = tc.engine

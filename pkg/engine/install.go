@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -278,8 +280,14 @@ var downloadClient = &http.Client{Timeout: 30 * time.Minute}
 // import, and one that hangs must not hang the caller.
 const versionTimeout = 20 * time.Second
 
+// llamaVersion finds the build in llama-server's --version: "version:
+// 1.2.0-dev (build 13501, commit 76559a2ae)", or "version: 11770 (39da130fc)"
+// on older builds.
+var llamaVersion = regexp.MustCompile(`(?m)^version: (?:\S+ \(build )?(\d+)[ ,]`)
+
 // InstalledVersion reads `<bin> --version` from stdout (a warning on stderr is
-// not the version); the last field is the release. It gives up when ctx ends
+// not the version); the last field is the release. llama-server prints nothing
+// there and its build on stderr, returned as "b13501". It gives up when ctx ends
 // or after versionTimeout. The daemon reads the running engine's version over
 // HTTP instead (finding ENG-4); this is for setup and flock workers.
 func InstalledVersion(ctx context.Context, bin string) string {
@@ -294,13 +302,14 @@ func InstalledVersion(ctx context.Context, bin string) string {
 	// A child the binary started can hold stdout open after it is killed;
 	// stop waiting for it shortly after.
 	cmd.WaitDelay = time.Second
-	out, err := cmd.Output()
-	text := strings.TrimSpace(string(out))
-	if err != nil && text == "" {
-		return ""
-	}
-	fields := strings.Fields(text)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, _ := cmd.Output()
+	fields := strings.Fields(string(out))
 	if len(fields) == 0 {
+		if m := llamaVersion.FindSubmatch(stderr.Bytes()); m != nil {
+			return "b" + string(m[1])
+		}
 		return ""
 	}
 	return fields[len(fields)-1]

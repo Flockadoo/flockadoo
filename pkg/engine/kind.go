@@ -78,6 +78,9 @@ func CompatKind(goos, providerType string) Kind {
 		}
 		return KindVLLMMetal
 	default:
+		if providerType == string(KindLlamaCpp) {
+			return KindLlamaCpp
+		}
 		return KindVLLM
 	}
 }
@@ -110,15 +113,18 @@ type Option struct {
 }
 
 // OptionsFor returns engines for this OS/arch.
-// Linux is vLLM only. llama.cpp is Windows (NVIDIA) and Apple Silicon.
+// Linux is vLLM first, then llama.cpp, both on NVIDIA.
 func OptionsFor(goos, goarch string, hasNVIDIA bool) []Option {
 	switch goos {
 	case "linux":
-		vllm := Option{Kind: KindVLLM, Label: "vLLM"}
+		unavailable := ""
 		if !hasNVIDIA {
-			vllm.Unavailable = "needs an NVIDIA GPU (nvidia-smi not found)"
+			unavailable = "needs an NVIDIA GPU (nvidia-smi not found)"
 		}
-		return []Option{vllm}
+		return []Option{
+			{Kind: KindVLLM, Label: "vLLM", Unavailable: unavailable},
+			{Kind: KindLlamaCpp, Label: "llama.cpp", Unavailable: unavailable},
+		}
 	case "darwin":
 		metal := Option{Kind: KindVLLMMetal, Label: "vLLM Metal"}
 		if goarch != "arm64" {

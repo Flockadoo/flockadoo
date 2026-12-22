@@ -6,6 +6,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -85,5 +86,78 @@ func TestASymlinkOutOfTheInstallFolderIsRefused(t *testing.T) {
 				t.Errorf("link to %q was created as %q", target, dest)
 			}
 		}
+	}
+}
+
+const linuxLlama, linuxCudart = "llama-b1-bin-ubuntu-cuda-12.8-x64.tar.gz", "cudart-llama-b1-bin-ubuntu-cuda-12.8-x64.tar.gz"
+
+// installLinuxLlama installs into dir a llama.cpp for Linux whose cudart
+// archive is cudart.
+func installLinuxLlama(t *testing.T, dir string, cudart []byte) error {
+	t.Helper()
+	archives := map[string][]byte{
+		linuxLlama: readFile(t, tarGzFile(t,
+			tarEntry{name: "llama-b1/llama-server", body: "server"},
+			tarEntry{name: "llama-b1/libllama.so.1", link: "libllama.so.1.2.0"},
+			tarEntry{name: "llama-b1/libllama.so.1.2.0", body: "lib"})),
+		linuxCudart: cudart,
+	}
+	srv, _ := llamaRelease(t, "b1", archives)
+	return installLlamaWith(t.Context(), io.Discard, dir, llamaSource{BaseURL: srv.URL, GOOS: "linux", GOARCH: "amd64", Client: srv.Client(),
+		Pin: llamaPin{Tag: "b1", SHA256: map[string]string{linuxLlama: sha256Hex(archives[linuxLlama]), linuxCudart: sha256Hex(cudart)}}})
+}
+
+func readFile(t *testing.T, p string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// The Linux install: both archives, each in its own folder, land in one
+// folder with the library links kept. A reinstall replaces the files and never
+// writes into them: a running llama-server still has the old ones mapped.
+func TestLlamaCppIsInstalledOnLinux(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "llama-server"), []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// What an install that was killed while unpacking left behind.
+	if err := os.MkdirAll(filepath.Join(dir, ".new", "left"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	running, err := os.Open(filepath.Join(dir, "llama-server"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = running.Close() }()
+	if err := installLinuxLlama(t, dir, readFile(t, tarGzFile(t, tarEntry{name: "cudart/libcudart.so.12", body: "cudart"}))); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"llama-server": "server", "libllama.so.1": "lib", "libcudart.so.12": "cudart"} {
+		if got := string(readFile(t, filepath.Join(dir, name))); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+	if got, err := io.ReadAll(running); err != nil || string(got) != "old" {
+		t.Errorf("the running engine's file now reads %q, %v", got, err)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 4 {
+		t.Errorf("the folder holds %v, want the four installed files only", entries)
+	}
+}
+
+// An install that stops half way (a full disk) leaves no llama-server: one
+// without its CUDA libraries would be found and used by the next setup.
+func TestAHalfUnpackedLlamaCppIsNotInstalled(t *testing.T) {
+	whole := readFile(t, tarGzFile(t, tarEntry{name: "libcudart.so.12", body: "cudart"}))
+	dir := t.TempDir()
+	if err := installLinuxLlama(t, dir, whole[:len(whole)/2]); err == nil {
+		t.Fatal("no error for a cut-off archive")
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Errorf("the folder holds %v after a failed install", entries)
 	}
 }

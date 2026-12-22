@@ -15,7 +15,7 @@ type engineState struct {
 	// autoStart is false when the engine is missing, or the operator kept
 	// one that setup would have replaced.
 	autoStart bool
-	// unsupported is an installed vLLM older than Flockadoo supports that is
+	// unsupported is an installed engine older than Flockadoo supports that is
 	// still in place: it is never started.
 	unsupported bool
 }
@@ -25,6 +25,10 @@ type engineState struct {
 // is the operator's, except on a flock worker.
 func ensureEngine(cfg *config.Config, opts Options, kind engine.Kind, plan flockSettings, external bool, io Streams) (engineState, error) {
 	detected := detectEngine(kind)
+	// A llama-server the provider built can be anywhere: engine_bin names it.
+	if bin := cfg.Provider.EngineBin; kind == engine.KindLlamaCpp && bin != "" && engine.ResolveBin(kind, bin) == bin {
+		detected = engine.Detected{Kind: kind, Bin: bin, Found: true}
+	}
 	autoStart := true
 	pinned := ""
 	if kind == engine.KindVLLM {
@@ -43,7 +47,7 @@ func ensureEngine(cfg *config.Config, opts Options, kind engine.Kind, plan flock
 		return engineState{}, fmt.Errorf("this flock pins vLLM %s, and Flockadoo needs vLLM %s or newer. Ask the flock's owner to change the vLLM version on the Nodes page", pinned, engine.MinVLLMVersion)
 	}
 	unsupported := false
-	if detected.Found && (kind == engine.KindVLLM || kind == engine.KindVLLMMetal) && (!external || plan.Role == "worker") {
+	if detected.Found && (!external || plan.Role == "worker") {
 		have := engine.InstalledVersion(context.Background(), detected.Bin) //nolint:forbidigo // the wizard has no caller context yet (CLU-4, item K1); InstalledVersion bounds the call itself
 		var notice, question, kept, want string
 		switch {
@@ -53,7 +57,7 @@ func ensureEngine(cfg *config.Config, opts Options, kind engine.Kind, plan flock
 			want = pinned
 		case engine.TooOld(kind, have):
 			unsupported = true
-			notice = fmt.Sprintf("%s %s is installed. Flockadoo needs vLLM %s or newer.", engine.Label(kind), have, engine.MinVLLMVersion)
+			notice = fmt.Sprintf("%s %s is installed. Flockadoo needs %s.", engine.Label(kind), have, engine.Needs(kind))
 			question = "Reinstall it now?"
 			kept = fmt.Sprintf("Leaving %s %s installed. The client will not serve through it. Run flockadoo setup again to install a supported release.", engine.Label(kind), have)
 		}
