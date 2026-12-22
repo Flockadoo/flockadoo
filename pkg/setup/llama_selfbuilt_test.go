@@ -131,3 +131,33 @@ func TestAFailedLlamaInstallDoesNotKeepVLLMsBinary(t *testing.T) {
 		t.Errorf("engine_bin %q, want the llama-server on the PATH, %q\n%s", bin, built, out.String())
 	}
 }
+
+// Clients up to 0.53.2 saved engine llama_cpp with vLLM's engine_bin when the
+// install failed. Setup must install llama.cpp then, not run vLLM as it.
+func TestSetupRepairsAConfigThatNamesVLLMAsLlamaCpp(t *testing.T) {
+	vllm, _ := fakeServeBin(t, "0.34.0")
+	pinned := fakeLlama(t, "13501")
+	if saved, installs, out := setupLlama(t, vllm, pinned); saved != pinned || installs != 1 {
+		t.Errorf("engine_bin %q after %d installs, want %q and one\n%s", saved, installs, pinned, out)
+	}
+}
+
+func TestEngineBinIsKeptOnlyForItsOwnEngine(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		goos, saved, bin string
+		kind             engine.Kind
+		keep             bool
+	}{
+		{"linux", "vllm", "/venv/bin/vllm", engine.KindVLLM, true},
+		{"darwin", "vllm", "/venv/bin/vllm", engine.KindVLLMMetal, true}, // vllm is vLLM Metal on a Mac
+		{"linux", "llama_cpp", "/src/build/bin/llama-server", engine.KindLlamaCpp, true},
+		{"linux", "llama_cpp", "/venv/bin/vllm", engine.KindLlamaCpp, false},
+		{"linux", "vllm", "/venv/bin/vllm", engine.KindLlamaCpp, false},
+		{"linux", "llama_cpp", "/src/build/bin/llama-server", engine.KindVLLM, false},
+	} {
+		if got := keepsEngineBin(tc.goos, tc.saved, tc.bin, tc.kind); got != tc.keep {
+			t.Errorf("%+v: keep = %v", tc, got)
+		}
+	}
+}

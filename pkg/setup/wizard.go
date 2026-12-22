@@ -104,8 +104,7 @@ func Execute(opts Options, io Streams) error {
 		}
 	}
 
-	// engine_bin names the previous engine's binary, never this one's.
-	if cfg.Provider.Engine != string(kind) {
+	if !keepsEngineBin(hostGOOS, cfg.Provider.Engine, cfg.Provider.EngineBin, kind) {
 		cfg.Provider.EngineBin = ""
 	}
 
@@ -301,6 +300,11 @@ func applyEngine(cfg *config.Config, opts Options, io Streams) (engine.Kind, err
 		return "", err
 	}
 	return selectable[choice-1].Kind, nil
+}
+
+// keepsEngineBin reports whether the saved engine_bin is a binary of kind.
+func keepsEngineBin(goos, saved, bin string, kind engine.Kind) bool {
+	return saved == string(kind)
 }
 
 func resolveEngine(goos, name string) (engine.Kind, error) {

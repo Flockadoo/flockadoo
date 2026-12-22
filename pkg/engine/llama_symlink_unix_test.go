@@ -124,6 +124,10 @@ func TestLlamaCppIsInstalledOnLinux(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "llama-server"), []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// What an install that was killed while unpacking left behind.
+	if err := os.MkdirAll(filepath.Join(dir, ".new", "left"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	running, err := os.Open(filepath.Join(dir, "llama-server"))
 	if err != nil {
 		t.Fatal(err)
