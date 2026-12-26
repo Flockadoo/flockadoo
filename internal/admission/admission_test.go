@@ -25,8 +25,13 @@ func TestNewLimitRefusesBelowOne(t *testing.T) {
 			t.Errorf("NewLimit(%d) was accepted", n)
 		}
 	}
-	if l, err := NewLimit(4); err != nil || l.N() != 4 {
-		t.Fatalf("NewLimit(4) = %v, %v", l, err)
+	for _, n := range []int{1, 4, 1 << 20} {
+		if l, err := NewLimit(n); err != nil || l.N() != int32(n) {
+			t.Errorf("NewLimit(%d) = %v, %v", n, l, err)
+		}
+	}
+	if _, err := NewLimit(1<<20 + 1); err == nil {
+		t.Error("a limit over 1<<20 was accepted")
 	}
 }
 
@@ -43,6 +48,26 @@ func TestTryAcquireAdmitsUpToTheLimit(t *testing.T) {
 	s.Release()
 	if s2, why := g.TryAcquire(); s2 == nil {
 		t.Fatalf("acquire after release = %v", why)
+	}
+}
+
+// Invariant I1: a returning turn that finds a free slot takes it at once,
+// even with no room to queue, and the slot counts against the limit.
+func TestAReturningTurnTakesAFreeSlotAndCountsIt(t *testing.T) {
+	g := NewGate(limit(t, 1), nil)
+	s, why := g.Acquire(context.Background(), 0, 0)
+	if s == nil || why != Admitted {
+		t.Fatalf("a returning turn on an idle gate = %v", why)
+	}
+	if n := g.Snapshot().Inflight; n != 1 {
+		t.Fatalf("inflight = %d with one turn admitted, want 1", n)
+	}
+	if _, why := g.TryAcquire(); why != Busy {
+		t.Fatalf("a request beside it = %v with a limit of 1, want busy", why)
+	}
+	s.Release()
+	if n := g.Snapshot().Inflight; n != 0 {
+		t.Fatalf("inflight = %d after the release, want 0", n)
 	}
 }
 
@@ -179,8 +204,13 @@ func TestAWaitingTurnThatGivesUpLeavesNoTrace(t *testing.T) {
 	go func() { _, why := g.Acquire(ctx, 5*time.Second, 4); cancelled <- why }()
 	waitFor(t, func() bool { return g.Snapshot().Waiting == 1 })
 	cancel()
-	if why := <-cancelled; why != Cancelled {
-		t.Fatalf("cancelled turn = %v", why)
+	select {
+	case why := <-cancelled:
+		if why != Cancelled {
+			t.Fatalf("cancelled turn = %v", why)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the cancelled turn is still waiting")
 	}
 	if _, why := g.Acquire(context.Background(), 20*time.Millisecond, 4); why != TimedOut {
 		t.Fatalf("turn that waited out = %v", why)
@@ -188,6 +218,26 @@ func TestAWaitingTurnThatGivesUpLeavesNoTrace(t *testing.T) {
 	held.Release()
 	if s := g.Snapshot(); s.Inflight != 0 || s.Waiting != 0 {
 		t.Fatalf("after both gave up: %+v", s)
+	}
+}
+
+// Invariant I2: a turn that gives up just as a slot reaches it gives the slot
+// back. Which of the two Acquire sees first is chance, so the test calls
+// abandon with the slot already handed over.
+func TestASlotHandedToATurnThatGaveUpComesBack(t *testing.T) {
+	g := NewGate(limit(t, 1), nil)
+	held, _ := g.TryAcquire()
+	w := &waiter{ready: make(chan *Slot, 1)}
+	g.waiters = append(g.waiters, w)
+	held.Release()
+	if s := g.Snapshot(); s.Inflight != 1 || s.Waiting != 0 {
+		t.Fatalf("the release did not hand its slot over: %+v", s)
+	}
+	if s, why := g.abandon(w, Cancelled); s != nil || why != Cancelled {
+		t.Fatalf("abandon = %v, %v, want no slot, cancelled", s, why)
+	}
+	if n := g.Snapshot().Inflight; n != 0 {
+		t.Fatalf("inflight = %d, want 0: the slot was lost", n)
 	}
 }
 

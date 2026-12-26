@@ -60,6 +60,18 @@ func TestASecondReleaseOfASlotChangesNothing(t *testing.T) {
 	r.awaitSlotsFree(t, "after the double release")
 }
 
+// Invariant I1, decision DC4: the limit that is set is the one in force, and
+// one below 1 is refused, leaving the last good one.
+func TestTheLimitThatIsSetIsTheOneInForce(t *testing.T) {
+	s := &Server{}
+	for _, step := range []struct{ set, want int32 }{{3, 3}, {0, 3}, {-1, 3}, {2, 2}} {
+		s.SetMaxInflight(step.set)
+		if got := s.admit().Snapshot().Limit; got != step.want {
+			t.Fatalf("the limit is %d after setting %d, want %d", got, step.set, step.want)
+		}
+	}
+}
+
 // A panic in the engine call still returns the slot (7.3: failures do not
 // leak slots). The relay's release is deferred; this pins it.
 func TestAPanicInTheEngineCallReturnsTheSlot(t *testing.T) {

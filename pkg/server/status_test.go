@@ -4,18 +4,26 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"github.com/Flockadoo/flockadoo/internal/relay"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Flockadoo/flockadoo/internal/config"
+	"github.com/Flockadoo/flockadoo/internal/testenv/fakeengine"
+	"github.com/Flockadoo/flockadoo/pkg/gpu"
 	"github.com/Flockadoo/flockadoo/pkg/health"
 	"github.com/Flockadoo/flockadoo/pkg/llm"
+	"github.com/Flockadoo/flockadoo/pkg/winglink"
 )
 
 func TestHandleDashboard(t *testing.T) {
@@ -320,5 +328,169 @@ func TestStartReturnsListenError(t *testing.T) {
 	s := &Server{config: cfg, ctx: context.Background()}
 	if err := s.Start(); err == nil {
 		t.Fatal("expected listen error when port is already taken")
+	}
+}
+
+// Invariant I12: a key too short to show both ends of is hidden whole.
+func TestAShortKeyIsHiddenWhole(t *testing.T) {
+	for key, want := range map[string]string{"": "****", "12345678": "****", "123456789": "1234****6789"} {
+		if got := maskStringHelper(key); got != want {
+			t.Errorf("%q is shown as %q, want %q", key, got, want)
+		}
+	}
+}
+
+func TestFormatDuration(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		1500 * time.Microsecond: "1.50ms",
+		999 * time.Millisecond:  "999.00ms",
+		time.Second:             "1.00s",
+		90 * time.Second:        "90.00s",
+	} {
+		if got := formatDuration(d); got != want {
+			t.Errorf("%v is shown as %q, want %q", d, got, want)
+		}
+	}
+}
+
+// The console lists the last ten requests, each status in its colour, or says
+// there have been none.
+func TestTheConsoleListsTheLastTenRequests(t *testing.T) {
+	const red, green, yellow = "\033[1;31m", "\033[1;32m", "\033[1;33m"
+	for status, colour := range map[int]string{199: red, 200: green, 299: green, 300: red, 401: yellow, 500: red} {
+		req := RequestLog{Time: "10:00:00.000", Method: "POST", Path: "/v1/completions", Status: status, Duration: "1.00s"}
+		want := "10:00:00.000 UTC POST /v1/completions " + colour + strconv.Itoa(status) + "\033[0m 1.00s"
+		if got := formatRequestLine(req); got != want {
+			t.Errorf("status %d is drawn %q, want %q", status, got, want)
+		}
+	}
+
+	s := newTestServer("http://unused", &fakeLLM{})
+	if console := consoleOutput(t, s); !strings.Contains(console, "No requests yet") {
+		t.Errorf("the console does not say there are no requests:\n%s", console)
+	}
+	for i := 1; i <= 11; i++ {
+		s.logRequest(http.MethodPost, "/request/"+strconv.Itoa(i)+"/", http.StatusOK, relay.Completed, time.Now())
+		if n := len(s.requestStats.LastRequests); n != min(i, 10) {
+			t.Fatalf("%d requests kept after %d", n, i)
+		}
+	}
+	console := consoleOutput(t, s)
+	if strings.Contains(console, "No requests yet") || strings.Contains(console, "/request/1/") {
+		t.Errorf("the console does not list the last ten requests:\n%s", console)
+	}
+	for i := 2; i <= 11; i++ {
+		if !strings.Contains(console, "/request/"+strconv.Itoa(i)+"/") {
+			t.Errorf("request %d is missing:\n%s", i, console)
+		}
+	}
+}
+
+// The flock section: a row only for what there is to say, "Model" once, and
+// the approval under the model it is about.
+func TestTheFlockSectionsRows(t *testing.T) {
+	line := func(label, value string) string { return fmt.Sprintf("%-30s%s\n", label, value) }
+	for _, tc := range []struct {
+		name string
+		snap StatusSnapshot
+		want string
+	}{
+		{"nothing known yet", StatusSnapshot{}, line("Flock", "Solo") + line("Model", "(awaiting health sync)")},
+		{"a team flock with two models", StatusSnapshot{
+			Flock: "master", Nodes: "1/2", WinglinkIP: "198.18.0.1",
+			Models: []StatusModel{{ID: "one", MarketplaceApproval: "approved", VerificationStatus: "verified"}, {ID: "two"}},
+		}, line("Flock", "Team · master") + line("Nodes", "1/2") + line("Winglink IP", "198.18.0.1") +
+			line("Model", "one") + line("Marketplace approval", "approved") + line("", "two")},
+	} {
+		var buf bytes.Buffer
+		(&Server{}).writeFlockStatus(context.Background(), &buf, tc.snap)
+		_, got, _ := strings.Cut(ansi.ReplaceAllString(buf.String(), ""), "╝\n")
+		if got != tc.want {
+			t.Errorf("%s:\n%s\nwant:\n%s", tc.name, got, tc.want)
+		}
+	}
+}
+
+// The engine state row is for a team flock: the head asks its engine, a
+// worker looks for its process.
+func TestTheEngineStateRow(t *testing.T) {
+	eng := fakeengine.VLLM(t, fakeengine.Model(rigModel))
+	for role, want := range map[string]string{"": "", "master": "ready", "worker": "not started"} {
+		s := newTestServer("http://unused", &fakeLLM{})
+		s.config.Provider.FlockRole = role
+		s.config.Provider.LLMURL = eng.URL
+		if got := row(consoleOutput(t, s), "Engine state"); got != want {
+			t.Errorf("role %q: engine state %q, want %q", role, got, want)
+		}
+	}
+}
+
+// A serve that spans machines is a team flock even when the config does not
+// say so, and the nodes are counted against what it expects. Winglink is
+// normally absent where tests run; where it is not, its peers count too.
+func TestTheNodesOfAMultiMachineServe(t *testing.T) {
+	ip, online := winglink.Status(context.Background())
+	here, peers := online, ""
+	if ip != "" {
+		here++
+	}
+	if online > 0 {
+		peers = fmt.Sprintf("%d online", online)
+	}
+	for role, want := range map[string]string{"": "master", "worker": "worker"} {
+		s := newTestServer("http://unused", &fakeLLM{})
+		s.config.Provider.FlockRole = role
+		s.config.Provider.EngineArgs = []string{"--nnodes", "2"}
+		snap := s.snapshot(context.Background())
+		if nodes := fmt.Sprintf("%d/2", min(here, 2)); snap.Flock != want || snap.Nodes != nodes || snap.Peers != peers {
+			t.Errorf("role %q: flock %q, nodes %q, peers %q, want %q, %q, %q", role, snap.Flock, snap.Nodes, snap.Peers, want, nodes, peers)
+		}
+	}
+}
+
+// nvidiaSMI is what this test binary prints when it runs as nvidia-smi.
+const nvidiaSMI = `<nvidia_smi_log><driver_version>570.1</driver_version><cuda_version>13.0</cuda_version>
+<attached_gpus>2</attached_gpus><gpu id="0"><product_name>Test GPU</product_name>
+<fb_memory_usage><total>100 MiB</total><used>1 MiB</used><free>99 MiB</free></fb_memory_usage>
+<utilization><gpu_util>0 %</gpu_util></utilization></gpu></nvidia_smi_log>`
+
+// fakeNvidiaSMI puts a copy of this test binary first on PATH as nvidia-smi
+// (TestMain then prints the document above), which works on every platform.
+func fakeNvidiaSMI(t *testing.T) {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := "nvidia-smi"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, name), binary, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// Both views show the GPU the monitor found, and "Unknown" without one.
+func TestTheGPUIsInBothViews(t *testing.T) {
+	s := newTestServer("http://unused", &fakeLLM{})
+	views := func() []string {
+		console := consoleOutput(t, s)
+		g := s.snapshot(context.Background()).GPU
+		return []string{g.ProductName, g.DriverVersion, row(console, "GPU"), row(console, "Driver Version"), row(console, "CUDA Version"), row(console, "GPU Count")}
+	}
+	if got, want := views(), []string{"Unknown", "Unknown", "Unknown", "Unknown", "Unknown", "0"}; !slices.Equal(got, want) {
+		t.Errorf("without a monitor: %q, want %q", got, want)
+	}
+	fakeNvidiaSMI(t)
+	s.gpuMonitor = &gpu.Monitor{}
+	if got, want := views(), []string{"Test GPU", "570.1", "Test GPU", "570.1", "13.0", "2"}; !slices.Equal(got, want) {
+		t.Errorf("with a GPU: %q, want %q", got, want)
 	}
 }

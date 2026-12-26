@@ -1,6 +1,8 @@
 package llm
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"testing"
 )
@@ -64,6 +66,43 @@ func TestAGaugeOutOfRangeIsLeftOut(t *testing.T) {
 		if got.KVCacheUsage != nil || got.Waiting != nil || got.Preemptions != nil {
 			t.Errorf("%q gave %s", text, describe(got))
 		}
+	}
+}
+
+// The ends of each gauge's range are good values: an idle engine's zeros and
+// a full cache's 1, which is not 1 percent.
+func TestAGaugeAtTheEndOfItsRangeIsKept(t *testing.T) {
+	for text, want := range map[string]string{
+		"vllm:num_requests_waiting 0":          "{waiting=0 }",
+		"vllm:num_requests_waiting 2147483647": "{waiting=2147483647 }",
+		"vllm:num_requests_waiting 2147483648": "{}",
+		"vllm:kv_cache_usage_perc 0":           "{kv=0 }",
+		"vllm:kv_cache_usage_perc 1":           "{kv=1 }",
+		"vllm:kv_cache_usage_perc 100":         "{kv=1 }",
+		"vllm:num_preemptions_total 0":         "{preemptions=0 }",
+	} {
+		if got := describe(ParsePrometheusMetrics(text)); got != want {
+			t.Errorf("%q gave %s, want %s", text, got, want)
+		}
+	}
+}
+
+// EngineCapacity reads the gauges from the engine's /metrics, and says why
+// when it cannot: a report must not carry an empty page as "no load".
+func TestEngineCapacityReadsTheMetricsPage(t *testing.T) {
+	page := "vllm:num_requests_waiting 3\nvllm:kv_cache_usage_perc 0.5\n"
+	got, err := engineServer(t, "/metrics", 200, page, 0).EngineCapacity(context.Background())
+	if err != nil || describe(got) != "{waiting=3 kv=0.5 }" {
+		t.Fatalf("EngineCapacity = %s, %v", describe(got), err)
+	}
+	if _, err := engineServer(t, "/metrics", 500, page, 0).EngineCapacity(context.Background()); !errors.Is(err, ErrHTTP) {
+		t.Errorf("a 500 gave %v, want ErrHTTP", err)
+	}
+	if _, err := unreachable().EngineCapacity(context.Background()); err == nil {
+		t.Error("an engine that is not running gave no error")
+	}
+	if _, err := cutShort(t).EngineCapacity(context.Background()); err == nil {
+		t.Error("a page cut short gave no error")
 	}
 }
 

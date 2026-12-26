@@ -89,6 +89,11 @@ func newRig(t *testing.T, limit int32) *rig {
 // send sends a chat request through the gateway as the server does. A header
 // set to "" in hdr is removed.
 func (r *rig) send(ctx context.Context, body string, hdr map[string]string) (*http.Response, error) {
+	// A relay that sends nothing back must fail the test, not hang it. Only the
+	// wait for the response's headers is bounded, not its body.
+	ctx, cancel := context.WithCancel(ctx)
+	late := time.AfterFunc(15*time.Second, cancel)
+	defer late.Stop()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
 	if err != nil {
 		return nil, err
