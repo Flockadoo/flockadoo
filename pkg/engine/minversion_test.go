@@ -41,6 +41,9 @@ func TestTooOld(t *testing.T) {
 		// A shallow clone counts only the commits it fetched: one, then more
 		// after each git pull.
 		{KindLlamaCpp, "b150", false},
+		{KindLlamaCpp, "b999", false},
+		{KindLlamaCpp, "b1000", true},
+		{KindLlamaCpp, "11770", false}, // not a llama.cpp build name
 		{KindLlamaCpp, "b1", false},
 		{KindLlamaCpp, "b0", false},
 		{KindLlamaCpp, "", false},

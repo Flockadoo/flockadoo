@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Flockadoo/flockadoo/internal/config"
@@ -672,4 +673,202 @@ func TestPlatformTypeCatalog(t *testing.T) {
 		t.Fatal("explicit vllm-metal is not remapped")
 	}
 	_ = runtime.GOOS
+}
+
+// An override needs all four RoPE settings: with any one missing, Validate
+// says so and the command carries none of them.
+func TestARopeRowMissingAnySettingSendsNoOverride(t *testing.T) {
+	t.Parallel()
+	full := ServeOpts{MaxModelLen: 131072, RopeType: "yarn", RopeBaseContextLen: 32768, RopeTheta: 1000000}
+	for name, tc := range map[string]struct {
+		drop  func(*ServeOpts)
+		valid bool
+	}{
+		"complete":   {func(*ServeOpts) {}, true},
+		"no type":    {func(o *ServeOpts) { o.RopeType = "" }, true}, // no RoPE row at all
+		"no max len": {func(o *ServeOpts) { o.MaxModelLen = 0 }, false},
+		"no base":    {func(o *ServeOpts) { o.RopeBaseContextLen = 0 }, false},
+		"no theta":   {func(o *ServeOpts) { o.RopeTheta = 0 }, false},
+	} {
+		opts := full
+		tc.drop(&opts)
+		if err := opts.Validate(); (err == nil) != tc.valid || err != nil && !errors.Is(err, ErrIncompleteRope) {
+			t.Errorf("%s: Validate = %v, want valid %v", name, err, tc.valid)
+		}
+		spec := ServeSpec(KindVLLM, "vllm", "org/m", "org/m", opts)
+		if sent := hasArg(spec.Args, "--hf-overrides"); sent != (name == "complete") {
+			t.Errorf("%s: --hf-overrides sent = %v: %v", name, sent, spec.Args)
+		}
+	}
+}
+
+// A context no longer than the model's own needs no permission from vLLM.
+func TestAContextTheModelHasNeedsNoLongContextSwitch(t *testing.T) {
+	t.Parallel()
+	spec := ServeSpec(KindVLLM, "vllm", "org/m", "org/m", ServeOpts{MaxModelLen: 32768, RopeType: "yarn", RopeBaseContextLen: 32768, RopeTheta: 1000000})
+	if len(spec.Env) != 0 {
+		t.Errorf("env = %v, want none", spec.Env)
+	}
+}
+
+func TestTheCommandNamesItsProgramAndTheAlias(t *testing.T) {
+	t.Parallel()
+	for kind, name := range map[Kind]string{KindVLLM: "vllm", KindVLLMMetal: "vllm", KindLlamaCpp: "llama-server"} {
+		if got := ServeSpec(kind, "", "m", "org/m", ServeOpts{}).Bin; got != name {
+			t.Errorf("%s without a program: %q, want %q", kind, got, name)
+		}
+		if got := ServeSpec(kind, "/opt/engine", "m", "org/m", ServeOpts{}).Bin; got != "/opt/engine" {
+			t.Errorf("%s: program %q, want the one given", kind, got)
+		}
+	}
+	// Requests name the alias, so vLLM must answer to it.
+	if got := flagValue(ServeSpec(KindVLLM, "vllm", "alias", "org/m", ServeOpts{}).Args, "--served-model-name"); got != "alias" {
+		t.Errorf("--served-model-name = %q, want alias", got)
+	}
+	for _, alias := range []string{"", "org/m"} {
+		if args := ServeSpec(KindVLLM, "vllm", alias, "org/m", ServeOpts{}).Args; hasArg(args, "--served-model-name") {
+			t.Errorf("alias %q needs no --served-model-name: %v", alias, args)
+		}
+	}
+	if got := (Spec{Bin: "vllm"}).Display(); got != "vllm" {
+		t.Errorf("a command without environment displays as %q", got)
+	}
+}
+
+// llama.cpp serves a cached file only when both the commit and the cache are
+// known; otherwise it fetches the repo itself.
+func TestLlamaCppNeedsTheCommitAndTheCacheToServeAFile(t *testing.T) {
+	t.Parallel()
+	for _, opts := range []ServeOpts{{GGUFFile: "m.gguf", Revision: pinned}, {GGUFFile: "m.gguf", HubCache: "/cache"}} {
+		args := ServeSpec(KindLlamaCpp, "llama-server", "m", "org/m-GGUF", opts).Args
+		if hasArg(args, "-m") || flagValue(args, "--hf-repo") != "org/m-GGUF" {
+			t.Errorf("%+v: args %v, want --hf-repo org/m-GGUF", opts, args)
+		}
+	}
+}
+
+func TestHFRepoFallsBackToTheAlias(t *testing.T) {
+	t.Parallel()
+	blank, padded := "  ", " org/m "
+	for _, tc := range []struct {
+		repo *string
+		want string
+	}{{nil, "alias"}, {&blank, "alias"}, {&padded, "org/m"}} {
+		if got := HFRepo(verify.CatalogEntry{Alias: "alias", HFRepo: tc.repo}); got != tc.want {
+			t.Errorf("HFRepo = %q, want %q", got, tc.want)
+		}
+	}
+}
+
+// Flags that are missing, incomplete or for one machine name no master.
+func TestAnIncompleteFlockCommandNamesNoMaster(t *testing.T) {
+	t.Parallel()
+	for _, line := range []string{
+		"--nnodes 1 --node-rank 0 --master-addr 198.18.0.1 --master-port 29501",
+		"--nnodes x --node-rank 0 --master-addr 198.18.0.1 --master-port 29501",
+		"--nnodes 2 --node-rank 0 --master-addr 198.18.0.1",
+		"--nnodes 2 --node-rank 0 --master-port 29501",
+		"--nnodes 2 --node-rank 0 --master-addr 198.18.0.1 --master-port",
+	} {
+		if got := MasterJoinAddr(strings.Fields(line)); got != "" {
+			t.Errorf("MasterJoinAddr(%s) = %q, want none", line, got)
+		}
+	}
+	for _, line := range []string{"--headless --master-addr 198.18.0.1", "--headless --port 8000", "--headless --master-addr 198.18.0.1 --port"} {
+		if got := MasterURL(strings.Fields(line)); got != "" {
+			t.Errorf("MasterURL(%s) = %q, want none", line, got)
+		}
+	}
+	for value, want := range map[string]int{"1": 0, "2": 2, "3": 3, "x": 0} {
+		if got := NNodes([]string{"--nnodes", value}); got != want {
+			t.Errorf("NNodes(%s) = %d, want %d", value, got, want)
+		}
+	}
+}
+
+// Only a 2xx answer counts, whatever its body says.
+func TestAnErrorAnswerIsNotHealthy(t *testing.T) {
+	t.Parallel()
+	for status, want := range map[int]bool{200: true, 299: true, 300: false, 404: false, 503: false} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(`{"status":"ok","data":[{"id":"m"}]}`))
+		}))
+		for _, kind := range []Kind{KindVLLM, KindLlamaCpp} {
+			if got := Healthy(t.Context(), kind, srv.URL); got != want {
+				t.Errorf("%s answering %d: healthy = %v, want %v", kind, status, got, want)
+			}
+		}
+		srv.Close()
+	}
+}
+
+func TestListenAddr(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"http://198.18.0.1:8081": "198.18.0.1:8081",
+		"http://engine":          "engine:80",
+		"https://engine":         "engine:443",
+		"http://:8081":           "127.0.0.1:8081",
+		"":                       "127.0.0.1:8000",
+		"http://bad host":        "127.0.0.1:8000",
+	} {
+		if got := listenAddr(in); got != want {
+			t.Errorf("listenAddr(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A master whose torch store is not open yet has not started, however many
+// workers are online.
+func TestAMasterWithoutItsStoreHasNotStarted(t *testing.T) {
+	t.Parallel()
+	args := []string{"--nnodes", "2", "--node-rank", "0", "--master-addr", "127.0.0.1", "--master-port", "1"}
+	if got := MasterState(t.Context(), KindVLLM, "http://127.0.0.1:1", args, 1); got != "not started" {
+		t.Errorf("MasterState = %q, want not started", got)
+	}
+}
+
+// The wait looks at once, then every interval; an interval of 0 is 2 seconds.
+func TestTheWaitPollsAtItsInterval(t *testing.T) {
+	for interval, want := range map[time.Duration]time.Duration{0: 4 * time.Second, 10 * time.Millisecond: 20 * time.Millisecond} {
+		synctest.Test(t, func(t *testing.T) {
+			looks, start := 0, time.Now()
+			err := waitUntil(t.Context(), "the engine", interval, nil, func() bool { looks++; return looks == 3 })
+			if took := time.Since(start); err != nil || took != want {
+				t.Errorf("interval %v: ready after %v, %v; want %v", interval, took, err, want)
+			}
+		})
+	}
+}
+
+// An engine that exits ends the wait: its error is passed on, and a clean exit
+// is an error too.
+func TestAnEngineThatExitsEndsTheWait(t *testing.T) {
+	t.Parallel()
+	crash := errors.New("exit status 1")
+	never := func() bool { return false }
+	exited := make(chan error, 1)
+	exited <- crash
+	if err := waitUntil(t.Context(), "the engine", time.Hour, exited, never); !errors.Is(err, crash) {
+		t.Errorf("after a crash: %v, want %v", err, crash)
+	}
+	exited <- nil
+	if err := waitUntil(t.Context(), "the engine", time.Hour, exited, never); err == nil || err.Error() != "process exited before the engine was ready" {
+		t.Errorf("after a clean exit: %v", err)
+	}
+}
+
+func TestTheTimeLimits(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ got, want time.Duration }{
+		"health probe":    {probeTimeout, 3 * time.Second},
+		"start":           {DefaultStartTimeout, 10 * time.Minute},
+		"first download":  {DefaultDownloadTimeout, 2 * time.Hour},
+		"engine download": {downloadClient.Timeout, 30 * time.Minute},
+	} {
+		if tc.got != tc.want {
+			t.Errorf("%s: %v, want %v", name, tc.got, tc.want)
+		}
+	}
 }

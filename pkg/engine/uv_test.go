@@ -244,3 +244,80 @@ func TestTheUVPinCoversEveryPlatform(t *testing.T) {
 		}
 	}
 }
+
+// An archive that matches its pin but holds no uv, or is not an archive, is an
+// error and installs nothing.
+func TestAnArchiveWithoutUVInstallsNothing(t *testing.T) {
+	noScripts(t)
+	for _, tc := range []struct{ goos, goarch string }{{"linux", "amd64"}, {"windows", "amd64"}} {
+		name, err := uvAsset(tc.goos, tc.goarch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		empty := llamaZip(t, "readme.txt")
+		if tc.goos == "linux" {
+			empty = gzipped(t)
+		}
+		for what, archive := range map[string][]byte{"no uv": empty, "not an archive": []byte("not found")} {
+			srv, _ := uvRelease(t, name, archive)
+			home := t.TempDir()
+			src := uvSource{BaseURL: srv.URL, Pin: uvPin{Version: "0.13.9", SHA256: map[string]string{name: sha256Hex(archive)}}, GOOS: tc.goos, GOARCH: tc.goarch, Client: srv.Client()}
+			if uv, err := ensureUVWith(t.Context(), io.Discard, home, "", src); err == nil {
+				t.Errorf("%s, %s: installed %q without an error", tc.goos, what, uv)
+			}
+			if entries, _ := os.ReadDir(filepath.Join(home, ".local", "bin")); len(entries) != 0 {
+				t.Errorf("%s, %s: left %d files", tc.goos, what, len(entries))
+			}
+		}
+	}
+}
+
+// gzipped is a .tar.gz that holds no file.
+func gzipped(t *testing.T) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	if err := tar.NewWriter(gz).Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// The zip's uv.exe is the one copied out, not a program beside it.
+func TestTheZipsOwnUVIsCopied(t *testing.T) {
+	archive := filepath.Join(t.TempDir(), "uv.zip")
+	if err := os.WriteFile(archive, llamaZip(t, "uvw.exe", "bin/uv.exe", "uvx.exe"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := copyFromZip(archive, "uv.exe", &out); err != nil || out.String() != "bin/uv.exe" {
+		t.Errorf("copied %q, %v; want bin/uv.exe", out.String(), err)
+	}
+}
+
+// An unset source is the real one: the pinned release from its own site, for
+// this machine, over the client with the download limit. What is set stays.
+func TestTheDefaultSourcesAreThePinnedReleases(t *testing.T) {
+	mine := &http.Client{}
+	uv, err := uvSource{}.withDefaults()
+	if err != nil || uv.BaseURL != uvReleases || uv.Pin.Version != embeddedUVPin(t).Version || uv.GOOS != runtime.GOOS || uv.GOARCH != runtime.GOARCH || uv.Client != downloadClient {
+		t.Errorf("uv: %+v, %v", uv, err)
+	}
+	if uv, err := (uvSource{Client: mine}).withDefaults(); err != nil || uv.Client != mine {
+		t.Errorf("uv: the client given was replaced (%v)", err)
+	}
+	pin, err := loadLlamaPin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	llama, err := llamaSource{}.withDefaults()
+	if err != nil || llama.BaseURL != llamaReleases || llama.Pin.Tag != pin.Tag || llama.GOOS != runtime.GOOS || llama.GOARCH != runtime.GOARCH || llama.Client != downloadClient {
+		t.Errorf("llama.cpp: %+v, %v", llama, err)
+	}
+	if llama, err := (llamaSource{Client: mine}).withDefaults(); err != nil || llama.Client != mine {
+		t.Errorf("llama.cpp: the client given was replaced (%v)", err)
+	}
+}

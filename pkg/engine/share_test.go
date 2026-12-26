@@ -58,6 +58,11 @@ func TestTheShareCases(t *testing.T) {
 		// Less free than the margin: no share fits.
 		"nothing fits": {16 * shareGiB, 3 * shareGiB, 0},
 		"no reading":   {0, 0, 0},
+		"no total":     {0, 8 * shareGiB, 0},
+		"no free":      {16 * shareGiB, 0, 0},
+		// (6 - 5) / 100 = 0.01, the smallest share; below it none is passed.
+		"one hundredth":           {100 * shareGiB, 6 * shareGiB, 0.01},
+		"less than one hundredth": {100 * shareGiB, 5*shareGiB + shareGiB/2, 0},
 	} {
 		if got := MemoryShare(tc.total, tc.free); got != tc.want {
 			t.Errorf("%s: MemoryShare = %v, want %v", name, got, tc.want)
@@ -100,7 +105,9 @@ func TestTheCommandsOwnShareIsRead(t *testing.T) {
 			t.Errorf("MemoryShareOf(%v) = %v, %v; want 0.7", args, got, ok)
 		}
 	}
-	if _, ok := MemoryShareOf([]string{"serve", "org/m"}); ok {
-		t.Error("MemoryShareOf found a share in a command without one")
+	for _, args := range [][]string{{"serve", "org/m"}, {"serve", "org/m", "--gpu-memory-utilization"}} {
+		if _, ok := MemoryShareOf(args); ok {
+			t.Errorf("MemoryShareOf(%v) found a share in a command without one", args)
+		}
 	}
 }

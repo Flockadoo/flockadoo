@@ -195,3 +195,28 @@ func TestACommandAlreadyOnTheCommitIsUnchanged(t *testing.T) {
 		t.Errorf("SpecFromConfig changed the saved command to %v", cfg.Provider.EngineArgs)
 	}
 }
+
+// llama.cpp is pointed at a file only when the cache and the file are known.
+func TestALlamaCppCommandWithoutACacheOrAFileIsUnchanged(t *testing.T) {
+	saved := []string{"--hf-repo", "org/m-GGUF", "--port", "8081"}
+	for _, tc := range [][2]string{{"", "m.gguf"}, {"/cache", ""}} {
+		if got, _ := pinRevision(KindLlamaCpp, saved, nil, current, tc[0], "org/m-GGUF", tc[1]); !slices.Equal(got, saved) {
+			t.Errorf("cache %q, file %q: %v, want the saved %v", tc[0], tc[1], got, saved)
+		}
+	}
+}
+
+// Only the named flags change: others in the --flag=value form stay, and a
+// flag that ends the command without its value is not read past the end.
+func TestOnlyTheNamedFlagsAreReplacedOrDropped(t *testing.T) {
+	args := []string{"serve", "--port=8000", "--revision=" + accepted, "--host", "::1"}
+	if got, want := replaceFlag(args, current, "--revision"), []string{"serve", "--port=8000", "--revision=" + current, "--host", "::1"}; !slices.Equal(got, want) {
+		t.Errorf("replaceFlag = %v, want %v", got, want)
+	}
+	if got, want := dropFlags(args, "--revision", "--host"), []string{"serve", "--port=8000"}; !slices.Equal(got, want) {
+		t.Errorf("dropFlags = %v, want %v", got, want)
+	}
+	if got := replaceFlag([]string{"serve", "--revision"}, current, "--revision"); !slices.Equal(got[len(got)-2:], []string{"--revision", current}) {
+		t.Errorf("replaceFlag on a cut-off command = %v, want it to end with --revision %s", got, current)
+	}
+}

@@ -53,3 +53,17 @@ func TestAnOrdinaryCommandIsNotQuoted(t *testing.T) {
 		t.Errorf("got %s", got)
 	}
 }
+
+// An environment entry that is not NAME=value is quoted whole, so the shell
+// does not read part of it as an assignment.
+func TestAnOddEnvironmentEntryIsQuotedWhole(t *testing.T) {
+	for entry, want := range map[string]string{
+		"NAME=two words":     "NAME='two words' vllm",
+		"BAD-NAME=two words": "'BAD-NAME=two words' vllm",
+		"NOVALUE":            "NOVALUE vllm",
+	} {
+		if got := (Spec{Bin: "vllm", Env: []string{entry}}).Display(); got != want {
+			t.Errorf("%q displays as %s, want %s", entry, got, want)
+		}
+	}
+}

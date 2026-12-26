@@ -139,3 +139,44 @@ func TestAMissingLogExplainsNothing(t *testing.T) {
 		t.Errorf("ExplainStartFailure = %v, want the original error", got)
 	}
 }
+
+// An engine that wrote nothing is not blamed on the refusal of an earlier one.
+func TestAStartThatWroteNothingIsNotExplained(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "engine.log")
+	if err := os.WriteFile(log, []byte(peipeiRefusal+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := ExplainStartFailure(errors.New("engine exited"), log, LogOffset(log)); errors.Is(got, ErrNotEnoughMemory) {
+		t.Errorf("ExplainStartFailure = %v, want the original error", got)
+	}
+}
+
+// A long log is read from its last 4 MiB, and never from before this start.
+func TestOnlyTheTailOfThisStartIsRead(t *testing.T) {
+	const filler = 5 << 20
+	failed := errors.New("engine exited")
+	write := func(parts ...string) string {
+		log := filepath.Join(t.TempDir(), "engine.log")
+		if err := os.WriteFile(log, []byte(strings.Join(parts, "\n")), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return log
+	}
+	long := strings.Repeat("x", filler)
+
+	if got := ExplainStartFailure(failed, write(long, peipeiRefusal), 0); !errors.Is(got, ErrNotEnoughMemory) {
+		t.Errorf("a refusal after 5 MiB of output: %v, want it explained", got)
+	}
+	earlier := int64(filler + 1 + len(peipeiRefusal))
+	if got := ExplainStartFailure(failed, write(long, peipeiRefusal, "another reason"), earlier); errors.Is(got, ErrNotEnoughMemory) {
+		t.Errorf("an earlier start's refusal in a long log was blamed: %v", got)
+	}
+}
+
+func TestThousandsAreGrouped(t *testing.T) {
+	for in, want := range map[string]string{"512": "512", "8192": "8,192", "131072": "131,072", "1048576": "1,048,576"} {
+		if got := groupThousands(in); got != want {
+			t.Errorf("groupThousands(%s) = %s, want %s", in, got, want)
+		}
+	}
+}

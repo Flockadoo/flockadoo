@@ -174,15 +174,89 @@ func TestElapsedTimesAreParsed(t *testing.T) {
 		"1:02:03":     time.Hour + 2*time.Minute + 3*time.Second,
 		"7-18:23:45":  7*day + 18*time.Hour + 23*time.Minute + 45*time.Second,
 		"12-00:00:00": 12 * day,
+		"0-01:00:00":  time.Hour,
 	} {
 		got, err := parseElapsed(in)
 		if err != nil || got != want {
 			t.Errorf("parseElapsed(%q) = %v, %v; want %v", in, got, err, want)
 		}
 	}
-	for _, bad := range []string{"", "abc", "1:2:3:4", "x-01:00:00"} {
+	for _, bad := range []string{"", "abc", "1:2:3:4", "x-01:00:00", "aa:07", "05:-3", "-01:00:00", "-00:05"} {
 		if _, err := parseElapsed(bad); err == nil {
 			t.Errorf("parseElapsed(%q) = nil error", bad)
 		}
+	}
+}
+
+func TestAgesReadInTheirTwoLargestUnits(t *testing.T) {
+	for age, want := range map[time.Duration]string{
+		0:                             "0 seconds",
+		time.Second:                   "1 second",
+		59 * time.Second:              "59 seconds",
+		time.Minute:                   "1 minute",
+		4*time.Minute + 9*time.Second: "4 minutes",
+		time.Hour - time.Second:       "59 minutes",
+		time.Hour:                     "1 hour",
+		3*time.Hour + 5*time.Minute:   "3 hours 5 minutes",
+		day - time.Minute:             "23 hours 59 minutes",
+		day:                           "1 day",
+		7*day + 18*time.Hour:          "7 days 18 hours",
+	} {
+		if got := formatAge(age); got != want {
+			t.Errorf("formatAge(%v) = %q, want %q", age, got, want)
+		}
+	}
+}
+
+// Negative: a process whose parent is outside the table (pid 0, as in a
+// container) was not adopted, and the client never reports itself.
+func TestAnUnadoptedProcessAndTheClientItselfAreNotReported(t *testing.T) {
+	table := processTable()
+	for i := range table {
+		if table[i].PID == selfPID {
+			table[i].Command = engineCoreTitle
+		}
+	}
+	table = append(table, process{PID: 7005, PPID: 0, UID: uid, Command: engineCoreTitle})
+	found, err := scanOf(table, nil).run(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := pids(found); !slices.Equal(got, []int{7002, 41467}) {
+		t.Errorf("found %v, want only 7002 and 41467", got)
+	}
+}
+
+// ps does not read the table in one instant, so a pid reused meanwhile can
+// make two processes each other's parent. The scan still ends.
+func TestALoopInTheProcessTableEndsTheScan(t *testing.T) {
+	table := []process{{PID: selfPID, PPID: 4000, UID: uid}, {PID: 4000, PPID: selfPID, UID: uid}}
+	done := make(chan error, 1)
+	go func() {
+		_, err := scanOf(table, nil).run(context.Background())
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Error(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the scan was still following the loop after 5s")
+	}
+}
+
+// A line that cannot be read is skipped; when none can, that is an error, not
+// a machine without processes.
+func TestUnreadablePSOutputIsAnError(t *testing.T) {
+	if procs, err := parsePS("ps: illegal option\nusage: ps\n"); err == nil {
+		t.Errorf("parsePS = %v, want an error", procs)
+	}
+	procs, err := parsePS("garbage\n\n41467 1 501 1 00:07 VLLM::EngineCore\n")
+	if err != nil || len(procs) != 1 || procs[0].PID != 41467 {
+		t.Errorf("parsePS = %+v, %v; want pid 41467 alone", procs, err)
+	}
+	if procs, err := parsePS("\n"); err != nil || len(procs) != 0 {
+		t.Errorf("parsePS of nothing = %v, %v; want no process and no error", procs, err)
 	}
 }
