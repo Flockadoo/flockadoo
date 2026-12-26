@@ -2,7 +2,7 @@
 
 The provider's half of Flockadoo: one Go binary that relays inference between the platform's gateway tunnel and a local engine (vLLM, vLLM Metal or llama.cpp), with reporters around it (health, capacity, capability probes, concurrency benchmark), a setup wizard, a self-updater and the multi-machine flock code. The client never interprets a response body; it copies the engine's bytes. Everything it reports to the server is a claim, not proof.
 
-What each feature is and where it lives: `FEATURES.yaml`. The audit and refactor plan: `flockadoo-plans/client_reliability_audit_3d9b52e7.plan.md` (findings, invariants I1 to I14 in section 13, the target packages in section 14, the backlog in section 20).
+What each feature is and where it lives: `FEATURES.yaml`. The audit and refactor plan: `flockadoo-plans/completed/client_reliability_audit_3d9b52e7.plan.md` (findings, invariants I1 to I14 in section 13, the target packages in section 14, the backlog in section 20).
 
 ## Commands
 
