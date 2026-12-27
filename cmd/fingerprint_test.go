@@ -71,3 +71,25 @@ func TestTheFingerprintStartsNoProcess(t *testing.T) {
 		t.Fatal("computing the fingerprint ran the engine binary")
 	}
 }
+
+// The fingerprint names the weights of the configured model, not of another
+// one the engine lists. With no model configured it names the first.
+func TestTheFingerprintNamesTheConfiguredModelsWeights(t *testing.T) {
+	engine := listLLM{models: []llm.Model{
+		{ID: "other", WeightFingerprint: "w-other", MaxModelLen: 4096},
+		{ID: "m", WeightFingerprint: "w-m", MaxModelLen: 8192},
+	}}
+	digest := engineArgsDigest(nil)
+	for model, want := range map[string]string{
+		"m":       "m|vllm||w-m|8192|0|" + digest + "||",
+		"":        "|vllm||w-other|4096|0|" + digest + "||",
+		"missing": "missing|vllm||0|" + digest + "||",
+	} {
+		cfg := &config.Config{}
+		cfg.Provider.Model = model
+		cfg.Provider.Engine = "vllm"
+		if got := deploymentFingerprint(context.Background(), cfg, engine, nil); got != want {
+			t.Errorf("model %q: fingerprint %q, want %q", model, got, want)
+		}
+	}
+}
