@@ -43,7 +43,7 @@ features:
   - name: Health report
     entry: Reporter.SendHealthReport, every 3 minutes and after each connect; node health for a Team Flock worker
     code: [pkg/health/reporter.go]
-    tests: [pkg/health/reporter_test.go, pkg/health/advertise_test.go, pkg/health/provider_type_test.go, pkg/contract/shape_test.go, pkg/contract/unified_test.go, pkg/health/worker_upgrade_test.go, pkg/health/worker_stopping_test.go]
+    tests: [pkg/health/reporter_test.go, pkg/health/advertise_test.go, pkg/health/provider_type_test.go, pkg/contract/shape_test.go, pkg/contract/unified_test.go, pkg/contract/benchmark_test.go, pkg/health/worker_upgrade_test.go, pkg/health/worker_stopping_test.go]
 
   - name: Capacity report
     entry: capacity.Sender.Loop, on every slot change and every 20 seconds
@@ -72,7 +72,7 @@ features:
   - name: Engine install and start
     entry: engine.Install, engine.StartAndWait, setup.EnsureOnStart
     code: [pkg/engine/install.go, pkg/engine/uv.go, pkg/engine/uv.json, pkg/engine/install_llama.go, pkg/engine/llama_pin.go, pkg/engine/llamacpp.json, pkg/engine/start.go, pkg/engine/detect.go, pkg/engine/health.go, pkg/engine/ensure.go, pkg/engine/pin.go, pkg/engine/kind.go, pkg/engine/minversion.go, pkg/setup/ensure.go, pkg/setup/revision.go, pkg/engine/orphans.go, pkg/engine/orphans_unix.go, pkg/engine/orphans_windows.go, pkg/setup/orphans.go, pkg/engine/memory.go, pkg/setup/startfit.go, pkg/engine/share.go, pkg/setup/share.go, pkg/setup/tensor_parallel.go]
-    tests: [pkg/engine/*_test.go, pkg/setup/ensure_test.go, pkg/setup/revision_test.go, pkg/setup/orphans_test.go, pkg/setup/startfit_test.go, pkg/setup/share_test.go, pkg/setup/share_unix_test.go, pkg/setup/tensor_parallel_test.go, pkg/setup/start_report_test.go, cmd/engine_version_test.go, pkg/engine/metal_test.go, pkg/engine/enginelog_test.go]
+    tests: [pkg/engine/*_test.go, pkg/setup/ensure_test.go, pkg/setup/terminal_test.go, pkg/setup/terminal_linux_test.go, pkg/setup/revision_test.go, pkg/setup/orphans_test.go, pkg/setup/startfit_test.go, pkg/setup/share_test.go, pkg/setup/share_unix_test.go, pkg/setup/tensor_parallel_test.go, pkg/setup/start_report_test.go, cmd/engine_version_test.go, pkg/engine/metal_test.go, pkg/engine/enginelog_test.go]
     invariants: [I10]
 
   - name: Model download
