@@ -9,6 +9,10 @@ import (
 	"time"
 
 	"github.com/Flockadoo/flockadoo/internal/testenv/fakegateway"
+	"github.com/Flockadoo/flockadoo/pkg/logger"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 // Plan item C1 (findings NET-2, NET-4, NET-5; decision DC8): the tunnel's
@@ -101,6 +105,9 @@ func TestShortSessionsInARowNameTheLikelyCause(t *testing.T) {
 	c := runClient(t, gw, "key", fastTiming())
 	for i := 1; i <= 3; i++ {
 		gw.AwaitDials(t, i)
+		if r := c.Reason(); r != "" {
+			t.Fatalf("after %d short sessions the reason is already %q", i-1, r)
+		}
 		gw.AwaitSession(t)
 		gw.Drop()
 	}
@@ -110,6 +117,59 @@ func TestShortSessionsInARowNameTheLikelyCause(t *testing.T) {
 	}
 	if c.State().Terminal() {
 		t.Fatal("an inferred replacement stopped the client; only the gateway's word is final")
+	}
+}
+
+func observeLogs(t *testing.T) *observer.ObservedLogs {
+	t.Helper()
+	core, logs := observer.New(zapcore.DebugLevel)
+	logger.SetDefaultLogger(&logger.Logger{Logger: zap.New(core)})
+	t.Cleanup(func() { logger.SetDefaultLogger(&logger.Logger{Logger: zap.NewNop()}) })
+	return logs
+}
+
+// 6.4: OnState runs when the state or its reason changes and not otherwise,
+// and only the move to a terminal state is logged as an error, once.
+func TestOnlyAChangeOfStateIsReported(t *testing.T) {
+	logs := observeLogs(t)
+	c := New("", "", nil, nil)
+	var got []State
+	c.OnState = func(s State) { got = append(got, s) }
+	steps := []struct {
+		state    State
+		reason   string
+		reported bool
+		errors   int
+	}{
+		{Dialing, "", false, 0},
+		{Dialing, "why", true, 0},
+		{Backoff, "why", true, 0},
+		{Backoff, "why", false, 0},
+		{Rejected, "bad key", true, 1},
+		{Rejected, "bad key", false, 1},
+	}
+	for i, step := range steps {
+		before := len(got)
+		c.setState(step.state, step.reason)
+		if reported := len(got) > before; reported != step.reported {
+			t.Errorf("step %d (%v, %q): reported = %v, want %v", i, step.state, step.reason, reported, step.reported)
+		}
+		if n := logs.FilterLevelExact(zapcore.ErrorLevel).Len(); n != step.errors {
+			t.Errorf("step %d (%v, %q): %d errors logged so far, want %d", i, step.state, step.reason, n, step.errors)
+		}
+	}
+}
+
+// NET-5: a library's line reaches the log file; a blank one does not.
+func TestALibrarysLogLineReachesTheLog(t *testing.T) {
+	logs := observeLogs(t)
+	for _, line := range []string{" \n", "yamux: keepalive failed\n"} {
+		if n, err := (logWriter{}).Write([]byte(line)); n != len(line) || err != nil {
+			t.Fatalf("Write(%q) = %d, %v", line, n, err)
+		}
+	}
+	if all := logs.All(); len(all) != 1 || all[0].Message != "yamux: keepalive failed" || all[0].Level != zapcore.WarnLevel {
+		t.Fatalf("logged %+v, want the one line as a warning", all)
 	}
 }
 

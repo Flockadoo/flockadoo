@@ -3,6 +3,7 @@ package setup
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -25,10 +26,16 @@ func TestMain(m *testing.M) {
 	chooseShare = func(context.Context, *config.Config, engine.Kind, []string) ShareChoice { return ShareChoice{} }
 	// Nor its GPUs to split vLLM across them.
 	countGPUs = func(context.Context) int { return 0 }
+	// No test installs an engine: one that expects an install replaces this.
+	installEngine = refuseInstall
 	flockPlan = func(*config.Config) (flockSettings, error) {
 		return flockSettings{Role: "single"}, nil
 	}
 	os.Exit(m.Run())
+}
+
+func refuseInstall(context.Context, engine.Kind, string, io.Writer) error {
+	return errors.New("test: no engine is installed here")
 }
 
 func TestExecuteMultiPreparesFlock(t *testing.T) {
@@ -76,7 +83,7 @@ func singlePlan(t *testing.T) {
 			return flockSettings{Role: "single"}, nil
 		}
 		detectEngine = engine.Detect
-		installEngine = engine.Install
+		installEngine = refuseInstall
 	})
 }
 
@@ -625,7 +632,7 @@ func TestDifferentJoinCodeClearsSavedToken(t *testing.T) {
 	t.Cleanup(func() {
 		flockPlan = prev
 		detectEngine = engine.Detect
-		installEngine = engine.Install
+		installEngine = refuseInstall
 	})
 	flockPlan = func(cfg *config.Config) (flockSettings, error) {
 		if cfg.Provider.APIKey != "join-new" || cfg.Provider.NodeToken != "" {

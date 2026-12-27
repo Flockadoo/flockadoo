@@ -11,7 +11,7 @@ import (
 // The log is rotated before the engine is run, so the engine need not exist:
 // Windows would not run the stand-in this test first used.
 func TestALargeEngineLogIsRotatedAtStart(t *testing.T) {
-	for size, rotated := range map[int64]bool{1 << 10: false, 60 << 20: true} {
+	for size, rotated := range map[int64]bool{1 << 10: false, 50 << 20: false, 50<<20 + 1: true} {
 		dir := t.TempDir()
 		logPath := filepath.Join(dir, "engine.log")
 		if err := os.WriteFile(logPath, nil, 0o600); err != nil {

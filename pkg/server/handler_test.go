@@ -4,13 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Flockadoo/flockadoo/internal/config"
@@ -18,11 +21,26 @@ import (
 	"github.com/Flockadoo/flockadoo/pkg/logger"
 	"github.com/Flockadoo/flockadoo/pkg/verify"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 func TestMain(m *testing.M) {
+	if strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe") == "nvidia-smi" {
+		_, _ = io.WriteString(os.Stdout, nvidiaSMI) // see fakeNvidiaSMI
+		os.Exit(0)
+	}
 	logger.SetDefaultLogger(&logger.Logger{Logger: zap.NewNop()})
 	os.Exit(m.Run())
+}
+
+// observeLogs collects what the package logs until the test ends.
+func observeLogs(t *testing.T) *observer.ObservedLogs {
+	t.Helper()
+	core, logs := observer.New(zapcore.DebugLevel)
+	logger.SetDefaultLogger(&logger.Logger{Logger: zap.New(core)})
+	t.Cleanup(func() { logger.SetDefaultLogger(&logger.Logger{Logger: zap.NewNop()}) })
+	return logs
 }
 
 // fakeLLM is a stub llm.Client that records forwarded requests.
@@ -120,7 +138,8 @@ func TestWriteDeadlineOnRealServer(t *testing.T) {
 func TestStreamWriteDeadline(t *testing.T) {
 	arrived := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	when, ok := streamWriteDeadline("1800000", arrived)
-	if !ok || !when.Equal(arrived.Add(30*time.Minute+streamWriteDeadlineGrace)) {
+	// Five seconds past the platform's own limit, so its verdict comes first.
+	if !ok || !when.Equal(arrived.Add(30*time.Minute+5*time.Second)) {
 		t.Fatalf("deadline = %v ok = %v", when, ok)
 	}
 	for _, header := range []string{"", "abc", "0", "-5", "2026-01-02T03:04:05Z"} {
@@ -467,5 +486,105 @@ func TestSameSessionQueueTimesOut(t *testing.T) {
 	case <-first:
 	case <-time.After(2 * time.Second):
 		t.Fatal("first request did not finish")
+	}
+}
+
+// Only a conversation served here waits for a slot. A session key this client
+// has not seen is refused at once, so the platform can send it elsewhere.
+func TestAConversationNotServedHereDoesNotQueue(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newTestServer("http://unused", &fakeLLM{})
+		s.sessionQueueWait = 5 * time.Second
+		s.setActiveSession("served here")
+		held, _ := s.admit().TryAcquire()
+		defer held.Release()
+		for key, wait := range map[string]time.Duration{"": 0, "never seen": 0, "served here": 5 * time.Second} {
+			req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"m"}`))
+			req.Header.Set("X-Session-Key", key)
+			rec := httptest.NewRecorder()
+			start := time.Now()
+			s.handleChatCompletions(rec, req)
+			if rec.Code != http.StatusServiceUnavailable || time.Since(start) != wait {
+				t.Errorf("session %q: %d after %v, want 503 after %v", key, rec.Code, time.Since(start), wait)
+			}
+		}
+	})
+}
+
+// hungLLM never answers; it returns when the request is given up.
+type hungLLM struct{ fakeLLM }
+
+func (*hungLLM) ForwardRequest(ctx context.Context, _ string, _ []byte, _ bool) (*http.Response, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// Finding STR-4, invariant I5: the platform's time limit ends a request the
+// engine never answers, and the outcome says it was the deadline.
+func TestTheDeadlineEndsARequestTheEngineNeverAnswers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newTestServer("http://unused", &hungLLM{})
+		req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"m"}`))
+		req.Header.Set("X-Flockadoo-Timeout-Ms", "60000")
+		rec := httptest.NewRecorder()
+		start := time.Now()
+		s.handleChatCompletions(rec, req)
+		if took := time.Since(start); rec.Code != http.StatusBadGateway || took != 65*time.Second {
+			t.Errorf("%d after %v, want 502 after the 60s limit and its 5s grace", rec.Code, took)
+		}
+		if got := s.requestStats.LastRequests[0].Outcome; got != "deadline_exceeded" {
+			t.Errorf("outcome %q, want deadline_exceeded", got)
+		}
+	})
+}
+
+// panicsWith is an engine client that panics with v, or answers if v is nil.
+type panicsWith struct {
+	fakeLLM
+	v any
+}
+
+func (p *panicsWith) ForwardRequest(ctx context.Context, path string, body []byte, stream bool) (*http.Response, error) {
+	if p.v != nil {
+		panic(p.v)
+	}
+	return p.fakeLLM.ForwardRequest(ctx, path, body, stream)
+}
+
+// A bug in the relay is logged, whatever it panics with. A normal answer is
+// not a bug, and neither is http.ErrAbortHandler, which is how a handler
+// drops a connection.
+func TestOnlyABugInTheRelayIsLoggedAsAPanic(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		v      any
+		logged int
+	}{
+		{"no panic", nil, 0},
+		{"a string", "bug", 1},
+		{"an error", errors.New("bug"), 1},
+		{"an aborted connection", http.ErrAbortHandler, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logs := observeLogs(t)
+			s := newTestServer("http://unused", &panicsWith{v: tc.v})
+			func() {
+				defer func() {
+					if p := recover(); (p != nil) != (tc.v != nil) {
+						t.Errorf("the handler panicked with %v", p)
+					}
+				}()
+				postChat(s, "", `{"model":"m"}`)
+			}()
+			got := 0
+			for _, e := range logs.All() {
+				if strings.HasPrefix(e.Message, "relay panic: ") {
+					got++
+				}
+			}
+			if got != tc.logged {
+				t.Errorf("%d panics logged, want %d", got, tc.logged)
+			}
+		})
 	}
 }

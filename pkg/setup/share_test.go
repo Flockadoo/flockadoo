@@ -2,7 +2,6 @@ package setup
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -111,7 +110,7 @@ func captureStart(t *testing.T, started *engine.Spec) {
 	t.Cleanup(func() { startDetached = old })
 	startDetached = func(spec engine.Spec, _ string) (<-chan error, error) {
 		*started = spec
-		return nil, errors.New("test: stopped at the start")
+		return stoppedAtTheStart()
 	}
 }
 

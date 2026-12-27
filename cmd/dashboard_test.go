@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -76,5 +77,48 @@ func TestDashboardReadyRejectsNon2xx(t *testing.T) {
 
 	if dashboardReady(context.Background(), srv.URL+"/") {
 		t.Fatal("dashboardReady() = true, want false for 503")
+	}
+}
+
+// Only a 2xx means the dashboard is up.
+func TestDashboardReadyRejectsARedirectStatus(t *testing.T) {
+	for status, want := range map[int]bool{200: true, 299: true, 300: false} {
+		url := serveInMemory(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) })
+		if got := dashboardReady(t.Context(), url); got != want {
+			t.Errorf("status %d: ready = %v, want %v", status, got, want)
+		}
+	}
+}
+
+// The dashboard is asked every 200ms unless the caller names an interval.
+func TestHowOftenTheDashboardIsAsked(t *testing.T) {
+	for given, want := range map[time.Duration]time.Duration{
+		0:               200 * time.Millisecond,
+		-time.Second:    200 * time.Millisecond,
+		3 * time.Second: 3 * time.Second,
+	} {
+		asked := 0
+		url := serveInMemory(t, func(w http.ResponseWriter, _ *http.Request) {
+			if asked++; asked == 1 {
+				w.WriteHeader(http.StatusServiceUnavailable)
+			}
+		})
+		synctest.Test(t, func(t *testing.T) {
+			start := time.Now()
+			if err := waitUntilDashboard(t.Context(), url, given, nil); err != nil {
+				t.Fatal(err)
+			}
+			if took := time.Since(start); took != want || asked != 2 {
+				t.Errorf("interval %v: ready after %v and %d questions, want %v and 2", given, took, asked, want)
+			}
+		})
+	}
+}
+
+// The server waits up to 15 seconds for the gateway before the dashboard
+// opens. The tray must wait longer than that.
+func TestTheTrayOutwaitsTheFirstGatewayDial(t *testing.T) {
+	if dashboardWaitTimeout <= 15*time.Second {
+		t.Errorf("the tray gives up after %v", dashboardWaitTimeout)
 	}
 }

@@ -69,11 +69,61 @@ func TestPick(t *testing.T) {
 			in:   []LevelResult{lvl(1, 0, 0, ok, 10, 10)},
 			want: 0,
 		},
+		{
+			name: "first token at exactly 3s passes",
+			in:   []LevelResult{lvl(1, 0, 0, 3*time.Second, 40, 40)},
+			want: 1,
+		},
+		{
+			name: "exactly half the solo speed passes",
+			in: []LevelResult{
+				lvl(1, 0, 0, ok, 40, 40),
+				lvl(2, 0, 0, ok, 20, 80),
+			},
+			want: 2,
+		},
+		{
+			name: "exactly 15 tokens a second passes",
+			in:   []LevelResult{lvl(1, 0, 0, ok, 15, 15)},
+			want: 1,
+		},
+		{
+			name: "exactly 10% more output passes",
+			in: []LevelResult{
+				lvl(1, 0, 0, ok, 40, 40),
+				lvl(2, 0, 0, ok, 30, 44),
+			},
+			want: 2,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := Pick(tc.in); got != tc.want {
 				t.Fatalf("Pick = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestPickEmbedding(t *testing.T) {
+	ok := 500 * time.Millisecond
+	level := func(n int, latency time.Duration, inputs float64) LevelResult {
+		return LevelResult{N: n, P95Latency: latency, InputsPerSecond: inputs}
+	}
+	cases := []struct {
+		name string
+		in   []LevelResult
+		want int
+	}{
+		{"exactly 3s passes", []LevelResult{level(1, 3*time.Second, 40)}, 1},
+		{"over 3s does not", []LevelResult{level(1, 3*time.Second+1, 40)}, 0},
+		{"exactly 10% more throughput passes", []LevelResult{level(1, ok, 40), level(2, ok, 44)}, 2},
+		{"5% more does not", []LevelResult{level(1, ok, 40), level(2, ok, 42)}, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := pickEmbedding(tc.in); got != tc.want {
+				t.Fatalf("pickEmbedding = %d, want %d", got, tc.want)
 			}
 		})
 	}

@@ -6,11 +6,15 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Flockadoo/flockadoo/internal/testenv/fakeengine"
+	"github.com/Flockadoo/flockadoo/internal/testenv/fakeplatform"
 	"github.com/Flockadoo/flockadoo/pkg/capacity"
+	"github.com/Flockadoo/flockadoo/pkg/llm"
 )
 
 // Plan item C2 (findings NET-3, NET-7, ENG-5; decisions DC5, DC9;
@@ -178,5 +182,124 @@ func awaitSnapshotAccepting(t *testing.T, r *rig, want bool, msg string) {
 			t.Fatal(msg)
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// probedLLM counts the looks WatchEngine takes at the engine.
+type probedLLM struct {
+	fakeLLM
+	looks atomic.Int32
+	down  atomic.Bool
+}
+
+func (p *probedLLM) ListModels(context.Context) (*llm.ListModelsResponse, error) {
+	p.looks.Add(1)
+	if p.down.Load() {
+		return nil, llm.ErrUnreachable
+	}
+	return &llm.ListModelsResponse{}, nil
+}
+
+// NET-7: with no interval given the engine is looked at every five seconds.
+// One failed look is not an outage; the second in a row closes the gate, one
+// good look opens it, and the count starts again.
+func TestTheSecondFailedLookInARowClosesTheGate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		eng := &probedLLM{}
+		s := newTestServer("http://unused", eng)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go s.WatchEngine(ctx, 0)
+
+		time.Sleep(4 * time.Second)
+		if n := eng.looks.Load(); n != 0 {
+			t.Fatalf("%d looks in the first four seconds", n)
+		}
+		time.Sleep(2 * time.Second) // from here, one second after each look
+		for i, step := range []struct{ down, accepting bool }{
+			{false, true}, {true, true}, {true, false}, {true, false}, {false, true}, {true, true}, {false, true}, {true, true},
+		} {
+			eng.down.Store(step.down)
+			time.Sleep(5 * time.Second)
+			if n := int(eng.looks.Load()); n != i+2 {
+				t.Fatalf("look %d: %d looks so far, want one every five seconds", i+2, n)
+			}
+			if got := s.admit().Snapshot().Accepting; got != step.accepting {
+				t.Fatalf("look %d (down %v): accepting = %v, want %v", i+2, step.down, got, step.accepting)
+			}
+		}
+	})
+}
+
+// NET-7: a request that cannot reach the engine has it looked at at once,
+// not at the next tick.
+func TestAFailedRequestHasTheEngineLookedAtAtOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		eng := &probedLLM{fakeLLM: fakeLLM{forwardErr: llm.ErrUnreachable}}
+		s := newTestServer("http://unused", eng)
+		if rec := postChat(s, "", `{"model":"m"}`); rec.Code != http.StatusBadGateway {
+			t.Fatalf("with nothing watching the engine: %d, want 502", rec.Code)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go s.WatchEngine(ctx, time.Hour)
+		synctest.Wait()
+		postChat(s, "", `{"model":"m"}`)
+		synctest.Wait()
+		if n := eng.looks.Load(); n != 1 {
+			t.Fatalf("%d looks after a failed request, want 1", n)
+		}
+	})
+}
+
+// DC9: a drain with no limit of its own gives a request a minute, the
+// gateway's own drain time; one with a limit keeps to it.
+func TestTheDrainsLimit(t *testing.T) {
+	for limit, want := range map[time.Duration]time.Duration{
+		-1:                     time.Minute,
+		0:                      time.Minute,
+		200 * time.Millisecond: 200 * time.Millisecond,
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			s := newTestServer("http://unused", &fakeLLM{})
+			held, _ := s.admit().TryAcquire()
+			defer held.Release()
+			start := time.Now()
+			err := s.Drain(context.Background(), limit)
+			if took := time.Since(start); err == nil || took != want {
+				t.Errorf("limit %v: drained in %v with error %v, want an error after %v", limit, took, err, want)
+			}
+		})
+	}
+}
+
+// NET-3, DC9: the drain itself sends the final report, that this client no
+// longer accepts, and only a report that failed is warned about.
+func TestTheDrainSendsTheFinalReport(t *testing.T) {
+	const warning = "the final capacity report failed"
+	plat := fakeplatform.New(t, rigKey)
+	for _, tc := range []struct {
+		name     string
+		reply    fakeplatform.Reply
+		warnings int
+	}{
+		{"taken", fakeplatform.NoContent(), 0},
+		{"refused", fakeplatform.JSON(http.StatusInternalServerError, map[string]string{"error": "down"}), 1},
+	} {
+		logs := observeLogs(t)
+		s := newTestServer(plat.URL, &fakeLLM{})
+		s.SetCapacitySender(capacity.NewSender(plat.URL, rigKey, s.SlotSnapshot, nil))
+		before := len(plat.Requests(http.MethodPost, "/api/provider/capacity"))
+		plat.Next(http.MethodPost, "/api/provider/capacity", tc.reply)
+		if err := s.Drain(context.Background(), time.Second); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		posts := plat.Requests(http.MethodPost, "/api/provider/capacity")[before:]
+		if len(posts) != 1 || !strings.Contains(string(posts[0].Body), `"accepting":false`) {
+			t.Errorf("%s: the final reports were %+v, want one that is not accepting", tc.name, posts)
+		}
+		if n := logs.FilterMessage(warning).Len(); n != tc.warnings {
+			t.Errorf("%s: %d warnings, want %d", tc.name, n, tc.warnings)
+		}
 	}
 }

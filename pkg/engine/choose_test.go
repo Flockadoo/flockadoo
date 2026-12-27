@@ -51,6 +51,8 @@ func TestTheRevisionTheClientServes(t *testing.T) {
 		{"none configured, only the accepted one cached", revisions, "", []string{accepted}, Choice{Revision: accepted, Status: "accepted", Current: current}},
 		{"none configured, nothing cached: download the current one", revisions, "", nil, Choice{Revision: current, Status: "current", Current: current, Download: true}},
 		{"the other engine's revision is not ours", revisions, "dddddddddddddddddddddddddddddddddddddddd", nil, Choice{Revision: "dddddddddddddddddddddddddddddddddddddddd", Status: "retired", Current: current}},
+		{"only an accepted revision is live: download it", revisions[1:2], "", nil, Choice{Revision: accepted, Status: "accepted", Download: true}},
+		{"only a current revision is live: download it", revisions[:1], "", nil, Choice{Revision: current, Status: "current", Current: current, Download: true}},
 		{"a catalog without revisions: as before", nil, "", nil, Choice{}},
 		{"a catalog without revisions keeps a configured one", nil, current, nil, Choice{Revision: current}},
 	}

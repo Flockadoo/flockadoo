@@ -148,4 +148,19 @@ func TestTheDefaultStabilityPeriodOutlastsTheLongestDelay(t *testing.T) {
 	if d.BaseDelay != time.Second || d.MaxDelay != 32*time.Second || d.Stable != 60*time.Second {
 		t.Fatalf("defaults = %+v, want 1s, 32s and 60s", d)
 	}
+	// Zero would switch these two off: yamux refuses the first, and net/http
+	// waits for a header forever on the second (U2, finding NET-5).
+	if d.KeepAliveTimeout != 10*time.Second || d.ReadHeaderTimeout != 30*time.Second {
+		t.Fatalf("defaults = %+v, want a 10s ping timeout and a 30s header timeout", d)
+	}
+}
+
+// A delay too small to halve has no jitter to draw; asking for some anyway
+// panics.
+func TestATinyDelayIsWaitedWithoutJitter(t *testing.T) {
+	gw := fakegateway.New(t, "key")
+	w := runWithTiming(t, gw, Timing{BaseDelay: 1, MaxDelay: 1, Stable: time.Hour})
+	if d := dropAfter(t, gw, w, 1, 0); d != 1 {
+		t.Fatalf("waited %v, want 1ns", d)
+	}
 }
