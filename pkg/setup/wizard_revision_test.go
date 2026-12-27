@@ -39,8 +39,17 @@ func recordStarts(t *testing.T, order *[]string) {
 	t.Cleanup(func() { startDetached = old })
 	startDetached = func(engine.Spec, string) (<-chan error, error) {
 		*order = append(*order, "start")
-		return nil, errors.New("test: stopped at the start")
+		return stoppedAtTheStart()
 	}
+}
+
+// stoppedAtTheStart is a start that failed, its process gone: code that waits
+// for it anyway is told so at once.
+func stoppedAtTheStart() (<-chan error, error) {
+	err := errors.New("test: stopped at the start")
+	exited := make(chan error, 1)
+	exited <- err
+	return exited, err
 }
 
 func startConfig(t *testing.T) *config.Config {
