@@ -152,30 +152,7 @@ func parseSystemProfilerGPU(ctx context.Context) (productName string, coreCount 
 		return "", 0, fmt.Errorf("system_profiler: %w", err)
 	}
 
-	lines := strings.Split(string(output), "\n")
-	for i, line := range lines {
-		line = strings.TrimSpace(line)
-		if strings.Contains(line, "Chipset Model:") {
-			parts := strings.SplitN(line, ":", 2)
-			if len(parts) == 2 {
-				productName = strings.TrimSpace(parts[1])
-			}
-		}
-		if strings.Contains(line, "Total Number of Cores:") {
-			parts := strings.SplitN(line, ":", 2)
-			if len(parts) == 2 {
-				if n, atoiErr := strconv.Atoi(strings.TrimSpace(parts[1])); atoiErr == nil {
-					coreCount = n
-				}
-			}
-		}
-		if productName == "" && i > 0 && strings.HasSuffix(strings.TrimSpace(lines[i-1]), ":") {
-			productName = strings.TrimSuffix(strings.TrimSpace(lines[i-1]), ":")
-		}
-	}
-	if productName == "" {
-		productName = "Unknown macOS GPU"
-	}
+	productName, coreCount = hardware.MacGPU(string(output))
 	return productName, coreCount, nil
 }
 
