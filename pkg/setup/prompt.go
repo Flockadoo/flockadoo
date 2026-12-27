@@ -56,17 +56,6 @@ func promptChoice(in io.Reader, out io.Writer, n, def int) (int, error) {
 	return i, nil
 }
 
-func isTTY(f *os.File) bool {
-	if f == nil {
-		return false
-	}
-	st, err := f.Stat()
-	if err != nil {
-		return false
-	}
-	return st.Mode()&os.ModeCharDevice != 0
-}
-
 // IsInteractive reports whether stdin is a terminal.
 func IsInteractive() bool {
 	return isTTY(os.Stdin)

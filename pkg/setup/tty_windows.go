@@ -20,6 +20,16 @@ func inputReader() (io.Reader, io.Closer, error) {
 	return f, f, nil
 }
 
+// isTTY asks the system: a character device can also be NUL, which is what a
+// service has for input. Only a console has a console mode.
+func isTTY(f *os.File) bool {
+	if f == nil {
+		return false
+	}
+	var mode uint32
+	return windows.GetConsoleMode(windows.Handle(f.Fd()), &mode) == nil
+}
+
 func termWidth(f *os.File) int {
 	if f == nil {
 		return 0
