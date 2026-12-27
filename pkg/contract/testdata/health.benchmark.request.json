@@ -1,0 +1,55 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "Qwen/Qwen2.5-7B-Instruct",
+      "object": "model",
+      "created": 1710000000,
+      "owned_by": "flockadoo",
+      "size_bytes": 100,
+      "weight_fingerprint": "fp",
+      "verification_status": "verified",
+      "max_model_len": 8192
+    }
+  ],
+  "gpu": {
+    "product_name": "Example GPU",
+    "driver_version": "550.0",
+    "cuda_version": "12.4",
+    "gpu_count": 1,
+    "uuid": "GPU-example",
+    "utilization": 37.5,
+    "memory_total": 24576,
+    "memory_used": 1024,
+    "memory_free": 23552,
+    "is_busy": false,
+    "temperature_c": 64.5,
+    "power_draw_w": 312.4,
+    "power_limit_w": 450
+  },
+  "provider_type": "vllm",
+  "engine": "vllm",
+  "engine_version": "0.33.0",
+  "benchmark": {
+    "concurrency": 8,
+    "measured_at": "2026-12-01T09:30:00Z",
+    "levels": [
+      {
+        "n": 8,
+        "errors": 0,
+        "preemptions": 0,
+        "p95_ttft": 850000000,
+        "min_decode_tps": 21.5,
+        "aggregate_tps": 172.4
+      },
+      {
+        "n": 16,
+        "errors": 1,
+        "preemptions": 2,
+        "p95_ttft": 4200000000,
+        "min_decode_tps": 9.5,
+        "aggregate_tps": 180.25
+      }
+    ]
+  }
+}
