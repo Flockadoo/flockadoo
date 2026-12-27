@@ -1,6 +1,7 @@
 package winglink
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -128,5 +129,17 @@ func TestApplyLlamaHasNoVLLMEnv(t *testing.T) {
 	got := Apply(spec, Remote{Host: "198.18.0.2", Port: 8081})
 	if len(got.Env) != 0 || !strings.Contains(got.CommandLine(), "--host 198.18.0.2") {
 		t.Fatalf("llama = %s env %v", got.CommandLine(), got.Env)
+	}
+}
+
+// A server that names nothing changes nothing; a flag the command lacks is added, whatever is last on it.
+func TestApplyAddsWhatIsMissing(t *testing.T) {
+	spec := engine.Spec{Args: []string{"serve", "--port"}}
+	if got := Apply(spec, Remote{}); !reflect.DeepEqual(got, spec) {
+		t.Errorf("an empty remote: %+v, want %+v", got, spec)
+	}
+	got := Apply(engine.Spec{Args: []string{"serve", "--host"}}, Remote{Host: "198.18.0.1"})
+	if want := []string{"serve", "--host", "--host", "198.18.0.1"}; !reflect.DeepEqual(got.Args, want) {
+		t.Errorf("args %q, want %q", got.Args, want)
 	}
 }

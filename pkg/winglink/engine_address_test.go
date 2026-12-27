@@ -48,6 +48,8 @@ func TestAWinglinkEngineAddressIsTaken(t *testing.T) {
 	for _, remote := range []map[string]any{
 		{"host": "198.18.0.2", "port": 8000, "extra_args": []string{"--master-addr", "198.19.255.254", "--headless"}},
 		{"login_server": "https://wl.example"},
+		{"host": "198.18.0.2", "port": 65535},
+		{"host": "198.18.0.2", "port": 8000, "extra_args": []string{"--headless", "--master-addr"}}, // names no address
 	} {
 		if err := engineSays(t, remote); err != nil {
 			t.Errorf("%v: %v", remote, err)
