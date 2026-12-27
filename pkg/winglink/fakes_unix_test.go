@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -38,11 +37,6 @@ func newFakeSudo(t *testing.T, body string) *fakeSudo {
 	t.Cleanup(func() { downloadClient = old })
 	downloadClient = &http.Client{Transport: noNetwork{}}
 	return f
-}
-
-// refuseAfter is a sudo that says yes n times and then no.
-func refuseAfter(t *testing.T, n int) *fakeSudo {
-	return newFakeSudo(t, `i=0; while read -r _; do i=$((i+1)); done < "${0%/*}/calls"; [ $i -le `+strconv.Itoa(n)+` ]`)
 }
 
 func (f *fakeSudo) calls() string {

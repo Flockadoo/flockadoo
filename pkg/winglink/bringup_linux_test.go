@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -50,6 +51,11 @@ func steps(t *testing.T, failing string) *[]string {
 		return nil
 	}
 	return &seen
+}
+
+// refuseAfter is a sudo that says yes n times and then no.
+func refuseAfter(t *testing.T, n int) *fakeSudo {
+	return newFakeSudo(t, `i=0; while read -r _; do i=$((i+1)); done < "${0%/*}/calls"; [ $i -le `+strconv.Itoa(n)+` ]`)
 }
 
 func TestWhereBringUpStops(t *testing.T) {

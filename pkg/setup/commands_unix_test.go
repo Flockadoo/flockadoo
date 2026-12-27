@@ -169,6 +169,7 @@ func TestTheStartChecksTheSpaceBeforeItDownloads(t *testing.T) {
 
 func TestModelReadsTheConfigItIsGiven(t *testing.T) {
 	home, _ := fakeHF(t)
+	t.Setenv("HF_HUB_CACHE", t.TempDir()) // root is refused a download without it
 	down := fakeplatform.New(t, "k")
 	down.Set(http.MethodGet, "/api/models/approved-builds", fakeplatform.JSON(http.StatusInternalServerError, map[string]string{"error": "database down"}))
 	usual := filepath.Join(home, ".config", "flockadoo", "config.yaml")
